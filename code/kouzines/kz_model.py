@@ -14,7 +14,7 @@ import b1_model as B1, f4_model as F4, gf_model as GF, s_model as SM      # noqa
 import b1_anopsi as AB1, f4_anopsi as AF4, gf_anopsi as AGF, s_anopsi as AS   # noqa: E402
 import b1_el as EL                                                            # noqa: E402
 
-REV, DATE = "R00", "02/12/2026"
+REV, DATE = "R01", "02/12/2026"       # R01: κάθε όψη με το χρώμα της πάνω στην κάτοψη (γραμμή + ετικέτα «ΟΨΗ Χ»)
 BASE_H, UPPER_Z0 = 0.90, 1.45          # ενδεικτική διάταξη: πάγκος +0,90 · επάνω ντουλάπια από +1,45 ως την οροφή
 PLASTER = "≈ 2 cm ανά παρειά τούβλου / σκυροδέματος – δεν περιλαμβάνονται"
 

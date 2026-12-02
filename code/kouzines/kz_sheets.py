@@ -22,6 +22,38 @@ C_GLASS, P_WALL, P_CONC, C_SLAB = (0.84, 0.92, 0.97), (0.56, 0.56, 0.60), (0.34,
 LAY, RED, SOCK, ALU = (0.25, 0.42, 0.68), (0.78, 0.13, 0.10), (0.85, 0.40, 0.02), (0.30, 0.33, 0.40)
 BRICKS = ("T1", "T4", "T4A", "T5", "T10")
 LOOK = {"N": "βόρεια", "S": "νότια", "E": "ανατολικά", "W": "δυτικά"}
+# R01 (Γιάννης 02/12 «δείξε μου ποια είναι κάθε όψη πάνω στην κάτοψη»): κάθε όψη έχει το χρώμα της – στην κάτοψη χρωματιστή γραμμή
+# κατά μήκος των παρειών που δείχνει + ετικέτα «ΟΨΗ Α» + βέλος θέασης· στην όψη ίδιο χρώμα στο σήμα του τίτλου και στη λωρίδα του δαπέδου
+ECOL = {"Α": (0.00, 0.47, 0.55), "Β": (0.74, 0.13, 0.46), "Γ": (0.17, 0.52, 0.15), "Δ": (0.43, 0.29, 0.80)}
+
+
+def badge(c, X, Y, letter, col, r=7.0, ang=None):
+    """Χρωματιστό σήμα όψης (κύκλος με το γράμμα)· με ang και βέλος προς την κατεύθυνση θέασης."""
+    c.setFillColorRGB(*col); c.setStrokeColorRGB(*col); c.setLineWidth(0.6)
+    if ang is not None:
+        t = math.radians(ang)
+        tip = (X + (r + 7.0) * math.cos(t), Y + (r + 7.0) * math.sin(t))
+        b1 = (X + r * 0.98 * math.cos(t + 0.80), Y + r * 0.98 * math.sin(t + 0.80))
+        b2 = (X + r * 0.98 * math.cos(t - 0.80), Y + r * 0.98 * math.sin(t - 0.80))
+        pth = c.beginPath(); pth.moveTo(*tip); pth.lineTo(*b1); pth.lineTo(*b2); pth.close()
+        c.drawPath(pth, stroke=0, fill=1)
+    c.circle(X, Y, r, stroke=0, fill=1)
+    c.setFillColorRGB(1, 1, 1); c.setFont("Inter-Bold", r * 1.2); c.drawCentredString(X, Y - r * 0.42, letter)
+
+
+def view_runs(K, E, off=0.07):
+    """Η «γραμμή όψης» στην κάτοψη: για κάθε τμήμα που φαίνεται (u0, u1, βάθος − off, είδος) – 7 cm μπροστά από την παρειά."""
+    segs = elev_data(K, E)["segs"]; out = []
+    for i, sg in enumerate(segs):
+        if sg.kind == "cut":
+            continue
+        if sg.kind == "open":
+            prev = [q for q in segs[:i] if q.kind == "face"]; nxt = [q for q in segs[i + 1:] if q.kind == "face"]
+            d = prev[-1].depth if prev else nxt[0].depth
+        else:
+            d = sg.depth
+        out.append((sg.u0, sg.u1, d - off, sg.kind))
+    return out
 SLAB_T = 0.10          # η πλάκα οροφής σχεδιάζεται ως λωρίδα 10 cm (το πάχος της δεν ενδιαφέρει την κουζίνα)
 
 
@@ -263,7 +295,7 @@ def draw_elev(c, K, E, X0, Y0, s):
         cl = min(ceil_at(a_.u1 - 0.005)[0], ceil_at(a_.u1 + 0.005)[0]) if a_.kind != "open" and b_.kind != "open" else ceil_at(a_.u1)[0]
         step = (a_.kind == "face" and b_.kind == "face" and abs(a_.depth - b_.depth) > 0.004) or "open" in (a_.kind, b_.kind)
         v.line(fa(a_.u1), 0, fa(a_.u1), cl, color=DARK, lw=0.85 if step else 0.3)
-    v.rect(0, -0.045, Wd, 0, fill=P_CONC)
+    v.rect(0, -0.055, Wd, 0, fill=ECOL[E["L"]])
     v.line(0, 0, Wd, 0, color=DARK, lw=1.3)
     prev = None
     for ra, rb, (cl, sof, top) in runs:
@@ -452,11 +484,12 @@ def draw_elev(c, K, E, X0, Y0, s):
     X, Y = v.p(0, top_all)
     wt = sw("ΟΨΗ %s" % E["L"], "Inter-Bold", 9.5)
     sub = "%s · κοιτώντας %s · 1:%d" % (E["wall"], LOOK[E["view"]], K["den"])
-    wide = wt + 6 + sw(sub, "Inter-Medium", 6.6) <= Wd * s + 34
-    c.setFillColorRGB(*DARK); c.setFont("Inter-Bold", 9.5); c.drawString(X - 14, Y + (9 if wide else 27), "ΟΨΗ %s" % E["L"])
+    wide = wt + 24 + sw(sub, "Inter-Medium", 6.6) <= Wd * s + 34
+    badge(c, X - 7, Y + (12.4 if wide else 30.4), E["L"], ECOL[E["L"]], r=7.0)
+    c.setFillColorRGB(*DARK); c.setFont("Inter-Bold", 9.5); c.drawString(X + 4, Y + (9 if wide else 27), "ΟΨΗ %s" % E["L"])
     c.setFont("Inter-Medium", 6.6); c.setFillColorRGB(*GREY)
     if wide:
-        c.drawString(X - 14 + wt + 6, Y + 9.6, sub)
+        c.drawString(X + 4 + wt + 6, Y + 9.6, sub)
     else:                                            # στενή όψη: ο υπότιτλος σε δύο γραμμές κάτω από τον τίτλο
         c.drawString(X - 14, Y + 17.5, E["wall"]); c.drawString(X - 14, Y + 9, "κοιτώντας %s · 1:%d" % (LOOK[E["view"]], K["den"]))
     assert abs(sum(q.u1 - q.u0 for q in segs) - Wd) < 1e-6, "όψη %s: τα τμήματα δεν καλύπτουν όλο το εύρος" % E["L"]
@@ -504,6 +537,17 @@ def draw_plan(c, K, X, Y, s):
         v.circle(px, py, 0.055, fill=(1, 1, 1), stroke=RED, lw=1.3)
         v.circle(px, py, 0.018, fill=RED)
         v.text(px + ox, py + oy, "%s %s" % (name, dia), size=5.2, font="Inter-SemiBold", color=RED, anchor=anc, bg=True)
+    # γραμμές όψεων: χρωματιστή γραμμή 7 cm μπροστά από κάθε παρειά που δείχνει η όψη (διακεκομμένη στα ανοίγματα)
+    for E in K["elevs"]:
+        V = VIEWS[E["view"]]; col = ECOL[E["L"]]; runs = view_runs(K, E)
+        P = (lambda u, d: (u, E["at"] + V["ds"] * d)) if V["u"] == "x" else (lambda u, d: (E["at"] + V["ds"] * d, u))
+        c.setStrokeColorRGB(*col); c.setLineWidth(2.3); c.setLineCap(0); c.setStrokeAlpha(0.85)
+        for j, (ua, ub, d, kind) in enumerate(runs):
+            c.setDash([4, 2.5] if kind == "open" else [])
+            c.line(*v.p(*P(ua, d)), *v.p(*P(ub, d)))
+            if j + 1 < len(runs) and abs(runs[j + 1][2] - d) > 1e-4 and abs(runs[j + 1][0] - ub) < 1e-4:
+                c.setDash([]); c.line(*v.p(*P(ub, d)), *v.p(*P(ub, runs[j + 1][2])))
+        c.setDash([]); c.setStrokeAlpha(1)
     c.restoreState()
     c.setStrokeColorRGB(0.70, 0.70, 0.72); c.setLineWidth(0.4); c.rect(X, Y - hpt, wpt, hpt, stroke=1, fill=0)
     # κουφώματα – όνομα μέσα στον χώρο, δίπλα στο κούφωμα
@@ -532,11 +576,41 @@ def draw_plan(c, K, X, Y, s):
     ang = {"N": 90, "E": 0, "S": -90, "W": 180}
     for E in K["elevs"]:
         mx, my = v.p(*E["mark"])
-        marker(c, mx, my, E["L"], ang[E["view"]], r=6.6)
+        badge(c, mx, my, E["L"], ECOL[E["L"]], r=6.6, ang=ang[E["view"]])
+        v.placed.append((E["mark"][0] - 0.16, E["mark"][1] - 0.16, E["mark"][0] + 0.16, E["mark"][1] + 0.16))
+    # ετικέτα «ΟΨΗ Χ» πάνω στη γραμμή της, στο μακρύτερο τμήμα όπου δεν πέφτει σε άλλο κείμενο
+    for E in K["elevs"]:
+        V = VIEWS[E["view"]]; col = ECOL[E["L"]]; txt = "ΟΨΗ %s" % E["L"]
+        horiz = V["u"] == "x"
+        tw, th = (sw(txt, "Inter-Bold", 6.4) + 8) / s, 11.0 / s
+        cands = []
+        for ua, ub, d, kind in sorted(view_runs(K, E), key=lambda q: -(q[1] - q[0])):
+            if ub - ua < tw + 0.04:
+                continue
+            for f in (0.5, 0.3, 0.7, 0.18, 0.82):
+                u = min(max(ua + (ub - ua) * f, ua + tw / 2 + 0.02), ub - tw / 2 - 0.02)
+                cands.append((u, d - 0.045))
+        if not cands:
+            ua, ub, d, kind = max(view_runs(K, E), key=lambda q: q[1] - q[0]); cands = [((ua + ub) / 2, d - 0.045)]
+        pick = None
+        for u, d in cands:
+            x, y = (u, E["at"] + V["ds"] * d) if horiz else (E["at"] + V["ds"] * d, u)
+            r = (x - tw / 2, y - th / 2, x + tw / 2, y + th / 2) if horiz else (x - th / 2, y - tw / 2, x + th / 2, y + tw / 2)
+            if cx0 < r[0] and r[2] < cx1 and cy0 < r[1] and r[3] < cy1 and v.free(r, 0.015):
+                pick = (x, y, r); break
+        if pick is None:
+            u, d = cands[0]; x, y = (u, E["at"] + V["ds"] * d) if horiz else (E["at"] + V["ds"] * d, u)
+            pick = (x, y, (x - tw / 2, y - th / 2, x + tw / 2, y + th / 2) if horiz else (x - th / 2, y - tw / 2, x + th / 2, y + tw / 2))
+        x, y, r = pick; v.placed.append(r)
+        Xc, Yc = v.p(x, y)
+        c.saveState(); c.translate(Xc, Yc); c.rotate(0 if horiz else 90)
+        c.setFillColorRGB(*col); c.roundRect(-tw * s / 2, -5.5, tw * s, 11.0, 2.2, stroke=0, fill=1)
+        c.setFillColorRGB(1, 1, 1); c.setFont("Inter-Bold", 6.4); c.drawCentredString(0, -2.3, txt)
+        c.restoreState()
     north_arrow(c, X + 17, Y - 20, r=8)
     c.setFillColorRGB(*DARK); c.setFont("Inter-Bold", 9.5); c.drawString(X, Y + 5, "ΚΑΤΟΨΗ")
     c.setFont("Inter-Medium", 6.6); c.setFillColorRGB(*GREY)
-    c.drawString(X + sw("ΚΑΤΟΨΗ", "Inter-Bold", 9.5) + 6, Y + 5.6, "1:%d · διαστάσεις κατά μήκος κάθε πλευράς (ίδιες με την όψη της)" % K["den"])
+    c.drawString(X + sw("ΚΑΤΟΨΗ", "Inter-Bold", 9.5) + 6, Y + 5.6, "1:%d · χρωματιστή γραμμή = η πλευρά που δείχνει κάθε όψη · διαστάσεις ίδιες με την όψη" % K["den"])
 
 
 def draw_key(c, K, X, Y, cols=1, colw=150):
@@ -569,6 +643,12 @@ def draw_key(c, K, X, Y, cols=1, colw=150):
     if K.get("sockets"):
         rows.append((circ(SOCK, (1.0, 0.93, 0.82)), "Πρίζα – πρόβλεψη", "όνομα · ύψος (ηλεκτρολογικά)"))
     rows.append((linesym(RED, [4, 2.2]), "Αποχέτευση νεροχύτη", "Φ50 μέσα στο γέμισμα δαπέδου"))
+
+    def viewsym(x, yy):
+        ls = [e["L"] for e in K["elevs"]]; w_ = 20.0 / len(ls)
+        for i, L in enumerate(ls):
+            c.setStrokeColorRGB(*ECOL[L]); c.setLineWidth(2.3); c.line(x + i * w_, yy + 4.5, x + (i + 1) * w_ - 1, yy + 4.5)
+    rows.insert(0, (viewsym, "Γραμμή όψης στην κάτοψη", "ίδιο χρώμα και γράμμα στην όψη"))
     per = int(math.ceil(len(rows) / float(cols)))
     for i, (draw, txt, txt2) in enumerate(rows):
         x = X + (i // per) * colw; y = Y - 16 - (i % per) * 14.5
