@@ -207,6 +207,23 @@ GROUP_TAGS = [("σ1", 4.55, 6.60), ("β", 8.47, 5.65), ("τ", 6.75, 7.25), ("σ2
               ("κ", 7.93, 2.45), ("μ", 6.05, 1.25), ("ν", 2.05, 4.42), ("μ2", 5.40, 3.06), ("ν2", 2.86, 4.78), ("ε2", 12.75, 8.22), ("ξ1", 3.40, 10.62), ("ξ2", -0.42, 0.70), ("ξ3", 10.575, 2.30)]
 
 
+# R22: ετικέτες ΜΟΝΟ για τις μεγεθύνσεις 1:25 (θέση σε m από το σημείο, χωρίς την κλιμάκωση labk) – εκεί όπου πρίζα και διακόπτης είναι στο ίδιο σημείο
+# του τοίχου (η πρίζα κάτω από τον διακόπτη) ή πολλά σημεία μαζί, και η ετικέτα έπεφτε πάνω στο σύμβολο του διπλανού.
+ZOOM_LAB = {"Π03": (-0.20, 0.07),      # κάτω από τον Δ2: ο αριθμός δυτικά των «σημαιών» του διακόπτη
+            "Π07": (-0.15, 0.14),      # κάτω από τον Δ3: νότια των σημαιών, δυτικά του κορμού της κουζίνας (x 9,35)
+            "Δ10": (0.40, -0.04),      # ΝΔ γωνία Υπν.1: μακριά από το μοτέρ του ρολού και τον Δ14
+            "Π10": (-0.20, 0.07),      # κάτω από τον Δ6 (χωλ)
+            "Π20": (-0.20, 0.07), "Π21": (0.20, 0.07),   # κομοδίνα Υπν.1, κάτω από τους Δ8 / Δ9: προς τα έξω από το κρεβάτι
+            "Π23": (-0.17, -0.06),     # κάτω από τον Δ7 (πόρτα Υπν.1)
+            "Π41": (0.12, -0.13)}      # κάτω από τον Δ11 (πόρτα Υπν.2)
+
+
+def _zlab(v, name, off):
+    k = getattr(v, "labk", 1.0)
+    z = ZOOM_LAB.get(name) if k != 1.0 else None
+    return (z[0] / k, z[1] / k) if z else off
+
+
 def switches(v, labels=False, func=False, faint=False):
     col = (0.55, 0.68, 0.86) if faint else SWC
     for s in M.SWITCHES:
@@ -214,7 +231,7 @@ def switches(v, labels=False, func=False, faint=False):
         lab = None
         if labels:
             lab = s[0] + ((" " + "·".join(g for k, g in s[4] if not g.startswith("W"))) if func else "")
-        D.switch(v, s[1], s[2], s[3], kinds, col=col, lab=lab, lab_off=SW_LAB.get(s[0]))
+        D.switch(v, s[1], s[2], s[3], kinds, col=col, lab=lab, lab_off=_zlab(v, s[0], SW_LAB.get(s[0])))
 
 
 SW_LAB = {"Δ1": (-0.62, -0.02), "Δ3": (-0.72, 0.04), "Δ2": (0.10, 0.50), "Δ4": (-0.42, 0.30), "Δ5": (0.48, 0.02), "Δ6": (0.0, 0.46), "Δ7": (0.22, -0.42),
@@ -232,9 +249,9 @@ def sockets(v, labels=False, faint=False, circ=False):
         if labels:
             lab = s[0][1:] if not circ else "%s·%s" % (s[0][1:], s[7])
         if s[5] == "fix":
-            D.fixed_out(v, s[1], s[2], s[3], col=col, lab=lab, lab_off=SOCK_LAB.get(s[0], opt.get("lab_off")))
+            D.fixed_out(v, s[1], s[2], s[3], col=col, lab=lab, lab_off=_zlab(v, s[0], SOCK_LAB.get(s[0], opt.get("lab_off"))))
         else:
-            D.socket(v, s[1], s[2], s[3], n=s[4], col=col, kind=s[5], lab=lab, lab_off=SOCK_LAB.get(s[0], opt.get("lab_off")))
+            D.socket(v, s[1], s[2], s[3], n=s[4], col=col, kind=s[5], lab=lab, lab_off=_zlab(v, s[0], SOCK_LAB.get(s[0], opt.get("lab_off"))))
     if not M.SHOW_HVAC:                                         # R20: παροχές μηχανημάτων στο φύλλο κλιματισμού
         return
     for f in M.FIXED:
