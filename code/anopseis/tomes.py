@@ -809,7 +809,11 @@ def _legend(c, x, y, mode, A, w=150):
         return f
     row(sw(CONC, DARK, CONC_H), "σκυρόδεμα σε τομή: πλάκα · δοκός · κολόνα / τοιχείο")
     row(sw(FILL_C, DARK, (0.80, 0.77, 0.70)), "γέμισμα δαπέδου %s cm – ±0,00 = τελικό δάπεδο" % cm(getattr(A, "FILL", 0.12)))
-    if mode == "ceil":
+    if mode == "ceil" and all(z.get("exposed") for z in A.ZONES):
+        row(lambda X, Y: (c.setFillColorRGB(*DARK), c.setFont("Inter-Bold", 5.6), c.drawCentredString(X, Y - 2, "▲")),
+            "στάθμη κάτω παρειάς της πλάκας από το τελικό δάπεδο – εμφανής πλάκα, καμία ψευδοροφή")
+        row(sw(_pale((0.72, 0.80, 0.90)), DARK), "τοίχοι σε τομή (αχνά) – κωδικοί όπως στο τεύχος τοιχοποιιών")
+    elif mode == "ceil":
         row(ln(BOARD), "γυψοσανίδα ψευδοροφής – ▼ στάθμη κάτω επιφάνειας από το τελικό δάπεδο")
         if any("ΛΟΥΤΡΟ" in z.get("room", "") or "WC" in z.get("room", "") for z in A.ZONES if not z.get("exposed")):
             row(ln(BOARD_W), "ανθυγρή γυψοσανίδα (λουτρά / WC)")
@@ -825,7 +829,8 @@ def _legend(c, x, y, mode, A, w=150):
             T = W.TYPES[t]
             row(sw(T["fill"], DARK, (0.55, 0.30, 0.20) if t in BRICK_T else None), "%s %s – %s cm" % (t.replace("T", "Τ"), T["name"], ("%g" % (T["thick"] * 100)).replace(".", ",")))
         row(sw(W.ETICS_FILL, (0.60, 0.50, 0.25)), "θερμοπρόσοψη")
-        row(ln((0.55, 0.50, 0.42), 0.7), "ψευδοροφή γυψοσανίδας (στάθμη από το τελικό δάπεδο – βλ. τεύχος ανόψεων)")
+        if not all(z.get("exposed") for z in A.ZONES):
+            row(ln((0.55, 0.50, 0.42), 0.7), "ψευδοροφή γυψοσανίδας (στάθμη από το τελικό δάπεδο – βλ. τεύχος ανόψεων)")
         row(lambda X, Y: (c.setFont("Inter-SemiBold", 4.6), c.setFillColorRGB(*DARK), c.drawCentredString(X, Y - 1.5, "Τ · 2,92")),
             "κωδικός τοίχου · ύψος τοίχου από την πλάκα του δαπέδου ως την κάτω παρειά πλάκας / δοκού")
     row(sw((0.93, 0.96, 1.0), WIN_C), "κούφωμα αλουμινίου πάνω στη γραμμή της τομής")

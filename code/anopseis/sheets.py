@@ -750,13 +750,16 @@ def sheet_levels(c, no="ΑΝ-01"):
         items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
     def _tag(c_, x, y):
         c_.setFillColorRGB(*DARK); p_ = c_.beginPath(); p_.moveTo(x - 3, y + 2.5); p_.lineTo(x + 3, y + 2.5); p_.lineTo(x, y - 2.5); p_.close(); c_.drawPath(p_, stroke=0, fill=1)
-    items.append((_tag, "στάθμη ΚΑΤΩ επιφάνειας γυψοσανίδας από το τελικό δάπεδο του ορόφου · «κενό» = από την κάτω παρειά της πλάκας ως τη γυψοσανίδα"))
+    if all(z.get("exposed") for z in A.ZONES):
+        items.append((_tag, "στάθμη ΚΑΤΩ παρειάς της πλάκας από το τελικό δάπεδο του ορόφου (εύρος μέσα στον χώρο: χαμηλό βόρεια … ψηλό νότια)"))
+    else:
+        items.append((_tag, "στάθμη ΚΑΤΩ επιφάνειας γυψοσανίδας από το τελικό δάπεδο του ορόφου · «κενό» = από την κάτω παρειά της πλάκας ως τη γυψοσανίδα"))
     if an_sections():
         def _sec(c_, x, y):
             c_.setStrokeColorRGB(*tomes.SEC_C); c_.setLineWidth(1.3); c_.line(x - 6, y, x + 3, y); c_.line(x - 6, y, x - 6, y + 4); c_.setLineWidth(0.5)
         items.append((_sec, "ίχνος τομής – βλ. τυπικές τομές %s" % SEC_REF))
     legend(c, items, y=770)
-    title(c, no, "ΑΝΟΨΗ – ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ", getattr(A, "SUB_LEVELS", "Πού μπαίνει γυψοσανίδα · στάθμη κάθε ζώνης από το τελικό δάπεδο · μετώπες"))
+    title(c, no, getattr(A, "THEME_LEVELS", "ΑΝΟΨΗ – ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ"), getattr(A, "SUB_LEVELS", "Πού μπαίνει γυψοσανίδα · στάθμη κάθε ζώνης από το τελικό δάπεδο · μετώπες"))
 
 
 def an_sections():
