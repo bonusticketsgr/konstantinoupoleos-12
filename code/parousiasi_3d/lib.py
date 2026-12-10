@@ -604,7 +604,7 @@ import assets as A
 
 _IMG, _MEAN = {}, {}
 # πραγματικό μέγεθος μιας επανάληψης κάθε υφής (m)
-TEX_SIZE = {"oak_veneer_01": 1.83, "oak_veneer_05": 1.00, "curly_teddy_natural": 0.33, "hessian_230": 0.27, "rough_linen": 0.27, "velour_velvet": 0.28,
+TEX_SIZE = {"oak_veneer_01": 1.83, "oak_veneer_05": 1.00, "white_oak_veneer": 0.50, "curly_teddy_natural": 0.33, "hessian_230": 0.27, "rough_linen": 0.27, "velour_velvet": 0.28,
             "poly_wool_herringbone": 0.27, "leather_white": 0.30, "white_stucco": 2.00}
 TEX_GRAIN_U = {"oak_veneer_05"}                              # υφές ξύλου με τα νερά ΟΡΙΖΟΝΤΙΑ μέσα στην εικόνα (οι άλλες: κατακόρυφα)
 
@@ -668,6 +668,7 @@ def _grain_uv(nt, vec, axis, swap=False):
 def pbr(name, aid, color=None, size=None, proj="box", axis="Z", rough=None, rough_mul=1.0, bump=1.0, bump_dist=0.002, attr=None, tone_var=0.0,
         vary=True, sheen=0.0, coat=0.0, sat=1.0, fallback=None, metal=0.0, tex_mix=1.0):
     """Υλικό από υφή της αποθήκης (χρώμα, τραχύτητα, ανάγλυφο). color = το χρώμα-στόχος (sRGB 0..255): η υφή «βάφεται» σε αυτό κρατώντας τα νερά της.
+    size = πλευρά της υφής σε m, ή (κάθετα στα νερά, κατά μήκος των νερών) για ξύλο · tex_mix < 1 = λιγότερη αντίθεση (πιο ήσυχα νερά) · sat < 1 = λιγότερο χρώμα μέσα στα νερά.
     proj: 'box' (υφάσματα, σοβάς – χωρίς κατεύθυνση) · 'grain' (ξύλο – νερά κατά τον άξονα axis). attr = attribute ανά έδρα (σανίδες): άλλα νερά / τόνος ανά σανίδα.
     Αν η υφή δεν έχει κατέβει → fallback (το παλιό υπολογιστικό υλικό)."""
     if name in _MATS:
@@ -684,7 +685,12 @@ def pbr(name, aid, color=None, size=None, proj="box", axis="Z", rough=None, roug
     box = proj == "box"
     if not box:
         vec = _grain_uv(nt, vec, axis, swap=aid in TEX_GRAIN_U)
-    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0 / size,) * 3
+    mp = nt.nodes.new("ShaderNodeMapping")
+    if isinstance(size, (tuple, list)):                      # ξύλο: (πλάτος υφής ΚΑΘΕΤΑ στα νερά, μήκος ΚΑΤΑ ΜΗΚΟΣ των νερών) – τέντωμα κατά μήκος = πιο ήσυχα νερά
+        sa, sl = size
+        mp.inputs["Scale"].default_value = (1.0 / sl, 1.0 / sa, 1.0) if (not box and aid in TEX_GRAIN_U) else (1.0 / sa, 1.0 / sl, 1.0)
+    else:
+        mp.inputs["Scale"].default_value = (1.0 / size,) * 3
     nt.links.new(vec, mp.inputs["Vector"])
 
     def tex(path, data):

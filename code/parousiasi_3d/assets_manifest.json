@@ -1152,6 +1152,50 @@
     }
    }
   },
+  "white_oak_veneer": {
+   "1k": {
+    "diff": {
+     "size": 595257,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_oak_veneer/white_oak_veneer_diff_1k.jpg"
+    },
+    "disp": {
+     "size": 193120,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_oak_veneer/white_oak_veneer_disp_1k.jpg"
+    },
+    "rough": {
+     "size": 520649,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_oak_veneer/white_oak_veneer_rough_1k.jpg"
+    }
+   },
+   "2k": {
+    "diff": {
+     "size": 2537257,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_oak_veneer/white_oak_veneer_diff_2k.jpg"
+    },
+    "disp": {
+     "size": 670460,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_oak_veneer/white_oak_veneer_disp_2k.jpg"
+    },
+    "rough": {
+     "size": 2352922,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_oak_veneer/white_oak_veneer_rough_2k.jpg"
+    }
+   },
+   "4k": {
+    "diff": {
+     "size": 9759576,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_oak_veneer/white_oak_veneer_diff_4k.jpg"
+    },
+    "disp": {
+     "size": 2122200,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_oak_veneer/white_oak_veneer_disp_4k.jpg"
+    },
+    "rough": {
+     "size": 8834547,
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_oak_veneer/white_oak_veneer_rough_4k.jpg"
+    }
+   }
+  },
   "white_stucco": {
    "1k": {
     "diff": {

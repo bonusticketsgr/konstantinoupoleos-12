@@ -10,7 +10,7 @@ import assets as A
 
 # Ό,τι χρησιμοποιεί η σκηνή (βλ. scene.py / furniture.py / decor.py / exterior.py)
 WANT = dict(
-    textures=["oak_veneer_01", "oak_veneer_05", "curly_teddy_natural", "hessian_230", "rough_linen", "velour_velvet",
+    textures=["oak_veneer_01", "oak_veneer_05", "white_oak_veneer", "curly_teddy_natural", "hessian_230", "rough_linen", "velour_velvet",
               "poly_wool_herringbone", "leather_white", "white_stucco"],
     hdris=["qwantani_late_afternoon_puresky", "table_mountain_1_puresky", "autumn_field_puresky"],
     models=["island_tree_01", "island_tree_02", "island_tree_03", "potted_plant_01", "potted_plant_02", "potted_plant_04", "throw_pillows_01",

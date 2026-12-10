@@ -28,6 +28,12 @@ LIVING = ("Ζ1", "Ζ2")
 SHOWN = ("Ζ1", "Ζ2", "Ζ3", "Ζ4", "Ζ9")             # χώροι που φαίνονται: σαλόνι – τραπεζαρία, κουζίνα, χωλ
 
 
+# ΔΡΥΣ – ΟΥΔΕΤΕΡΗ, ΜΕ ΗΣΥΧΑ ΝΕΡΑ (Γιάννης 10/12/2026: «κάνε πιο ήσυχα τα νερά και πιο ουδέτερη τη δρυ»). Τα χρώματα-στόχοι είναι ΛΙΓΟΤΕΡΟ κορεσμένα απ' ό,τι θέλουμε
+# να φαίνεται: το ζεστό φως (ήλιος απογεύματος + spots 3000 K) τα ζεσταίνει μόνο του – με κορεσμένο στόχο η δρυς έβγαινε μουσταρδί / πορτοκαλί.
+OAK = (180, 157, 130)                               # καπλαμάς επίπλων / επάνω ντουλαπιών κουζίνας / σύνθεσης TV
+OAK_FLOOR = (188, 164, 136)                         # δάπεδο (λίγο πιο ανοιχτό από τον καπλαμά)
+
+
 def materials():
     M = {}
     pbr = L.pbr
@@ -37,13 +43,15 @@ def materials():
     M["white"] = L.plain("white_lacq", srgb(240, 235, 226), rough=0.42)
     M["carcass"] = L.plain("carcass", srgb(46, 40, 35), rough=0.6)
     # δρυς: φυσική (καπλαμάς επίπλων / κουζίνας) · σκούρα καπνιστή (τραπέζι, λεπτομέρειες)
-    M["oak"] = {a: pbr("oak_" + a, "oak_veneer_05", color=(188, 150, 108), proj="grain", axis=a, rough_mul=0.95, bump=0.25, bump_dist=0.0008,
-                       fallback=(lambda a=a: L.wood("oak_" + a, a, c_dark=(160, 124, 86), c_light=(202, 168, 126)))) for a in "XYZ"}
+    M["oak"] = {a: pbr("oak_" + a, "oak_veneer_05", color=OAK, proj="grain", axis=a, rough_mul=0.95, bump=0.25, bump_dist=0.0008, sat=0.80,
+                       fallback=(lambda a=a: L.wood("oak_" + a, a, c_dark=tuple(int(c * 0.87) for c in OAK), c_light=tuple(min(int(c * 1.07), 255) for c in OAK)))) for a in "XYZ"}
     M["oak_dark"] = {a: pbr("oakd_" + a, "oak_veneer_01", color=(86, 62, 44), proj="grain", axis=a, rough_mul=0.9, bump=0.3, bump_dist=0.0008, size=1.3,
                             fallback=(lambda a=a: L.wood("oakd_" + a, a, c_dark=(62, 44, 32), c_light=(104, 78, 56)))) for a in "XYZ"}
     # δάπεδο: φυσική δρυς σε ΦΑΡΔΙΑ σανίδα, ματ λάδι – άλλα νερά και ελαφρά άλλος τόνος σε κάθε σανίδα
-    M["floor"] = pbr("oak_floor", "oak_veneer_01", color=(192, 158, 118), proj="grain", axis="X", rough_mul=0.9, bump=0.35, bump_dist=0.0008, attr="plank", tone_var=0.10,
-                     sat=0.92, fallback=lambda: L.wood("oak_floor", "X", c_dark=(170, 136, 98), c_light=(206, 176, 136), rough=0.4, attr="plank", tone_var=0.075, scale=0.8))
+    M["floor"] = pbr("oak_floor", "white_oak_veneer", color=OAK_FLOOR, size=(0.62, 1.50), proj="grain", axis="X", rough_mul=0.72, bump=0.25, bump_dist=0.0006,
+                     attr="plank", tone_var=0.05, sat=0.85, tex_mix=0.80,
+                     fallback=lambda: L.wood("oak_floor", "X", c_dark=tuple(int(c * 0.93) for c in OAK_FLOOR), c_light=tuple(min(int(c * 1.04), 255) for c in OAK_FLOOR),
+                                             rough=0.45, attr="plank", tone_var=0.04, scale=0.6))
     M["floor_gap"] = L.plain("floor_gap", srgb(58, 42, 30), rough=0.85)
     M["quartz"] = L.travertine("k_stone", color=(224, 212, 192), dark=(202, 186, 162), rough=0.30, axis="X", pits=0.25)      # πάγκος / πλάτη κουζίνας
     M["travertine"] = L.travertine("travertine", color=(218, 204, 182), dark=(190, 172, 146), rough=0.40, axis="X")
