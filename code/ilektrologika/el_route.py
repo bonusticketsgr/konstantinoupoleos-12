@@ -336,7 +336,7 @@ def feed_for(pid, wid):
         if pid in f.get("devs", ()) or pid in f.get("extra", ()):
             return f
     for f in M.FEEDS:
-        if "devs" not in f and wid in f.get("walls", ()):
+        if "devs" not in f and wid in f.get("walls", ()) and pid not in f.get("skip", ()):      # skip (R22): σημείο του ίδιου τοίχου που έχει ΔΙΚΗ του διαδρομή στο EXTRA3 (π.χ. ΕΤ1)
             return f
     return None
 

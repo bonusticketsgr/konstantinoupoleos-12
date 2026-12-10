@@ -41,7 +41,22 @@ def _t(d):                       # εφαπτομενική (κατά μήκος
     return (-ny, nx)
 
 
+def _lo(v, off):
+    """R22: θέση ετικέτας (m) × v.labk – στις μεγεθύνσεις οι ετικέτες μένουν κοντά στο σύμβολό τους (labk < 1). Στο 1:50 labk = 1 → καμία αλλαγή."""
+    k = getattr(v, "labk", 1.0)
+    return off if (off is None or k == 1.0) else (off[0] * k, off[1] * k)
+
+
+def vis(v, x, y):
+    """R22: σε μεγέθυνση (v.box = το ορθογώνιο που φαίνεται, m) κείμενο / ετικέτα γράφεται ΜΟΝΟ αν η θέση της είναι μέσα στο σχέδιο –
+    ό,τι πέφτει έξω κόβεται από το πλαίσιο και θα έμενε «αόρατο» κείμενο πάνω στη δεξιά στήλη / στην πινακίδα."""
+    b = getattr(v, "box", None)
+    return (not b) or (b[0] <= x <= b[2] and b[1] <= y <= b[3])
+
+
 def halo_text(v, x, y, s, size=4.6, color=INK, font="Inter-SemiBold", anchor="c", rot=0, dx=0, dy=0, bg=True):
+    if not vis(v, x, y):
+        return
     X, Y = v.p(x, y)
     ptext(X + dx, Y - dy, s, size, font, color, anchor, rot, bg, pad=0.8)
 
@@ -50,6 +65,7 @@ def halo_text(v, x, y, s, size=4.6, color=INK, font="Inter-SemiBold", anchor="c"
 def socket(v, x, y, d, n=1, col=PWR, kind="std", lab=None, r=0.085, lab_off=None):
     """Ρευματοδότης σούκο στον τοίχο: ημικύκλιο πάνω στην παρειά + στέλεχος. n = πλήθος θέσεων (1/2/3) · kind: std · ip (στεγανός IP44/55) ·
     ded (αποκλειστική γραμμή συσκευής – γεμάτο) · hi (ψηλά, για συσκευή / A/C) · usb. lab: ετικέτα (π.χ. αριθμός κυκλώματος)."""
+    lab_off = _lo(v, lab_off)
     c = v.c; nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     pts = []
     for i in range(0, 13):
@@ -77,6 +93,7 @@ def socket(v, x, y, d, n=1, col=PWR, kind="std", lab=None, r=0.085, lab_off=None
 
 def fixed_out(v, x, y, d, col=PWR, lab=None, r=0.07, lab_off=None):
     """Έξοδος καλωδίου / μόνιμη σύνδεση συσκευής (εστίες, A/C, θερμοσίφωνας, ρολό): γεμάτο τετράγωνο στον τοίχο."""
+    lab_off = _lo(v, lab_off)
     nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     pts = [(x - tx * r, y - ty * r), (x + tx * r, y + ty * r), (x + tx * r + nx * 2 * r, y + ty * r + ny * 2 * r), (x - tx * r + nx * 2 * r, y - ty * r + ny * 2 * r)]
     v.poly(pts, fill=(1, 1, 1), stroke=(1, 1, 1), lw=2.0)
@@ -90,6 +107,7 @@ def fixed_out(v, x, y, d, col=PWR, lab=None, r=0.07, lab_off=None):
 def switch(v, x, y, d, kinds=("1",), col=SWC, lab=None, r=0.05, lab_off=None):
     """Διακόπτης / πλαίσιο διακοπτών στον τοίχο. kinds: ένα στοιχείο ανά πλήκτρο –
     "1" απλός · "2" αλέ-ρετούρ · "X" ενδιάμεσος · "D" dimmer (ροοστάτης) · "P" μπουτόν / πλήκτρο σκηνών · "R" ρολό (πάνω – κάτω) · "T" χρονοδιακόπτης."""
+    lab_off = _lo(v, lab_off)
     nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     cx, cy = x + nx * (r + 0.015), y + ny * (r + 0.015)
     v.circle(cx, cy, r + 0.012, fill=(1, 1, 1))
@@ -128,6 +146,7 @@ def switch(v, x, y, d, kinds=("1",), col=SWC, lab=None, r=0.05, lab_off=None):
 # ---------------------------------------------------------------- φωτιστικά
 def spot(v, x, y, kind="s", col=LGT, r=0.062, lab=None, lab_off=(0.0, -0.13)):
     """Χωνευτό spot: s κανονικό · s44 IP44 (οριζόντια γραμμή) · s65 IP65 (Χ) · adj ρυθμιζόμενο (βέλος)."""
+    lab_off = _lo(v, lab_off)
     r = r * getattr(v, "sym", 1.0)
     v.circle(x, y, r + 0.012, fill=(1, 1, 1))
     v.circle(x, y, r, fill=(1, 1, 1), stroke=col, lw=0.9)
@@ -153,6 +172,7 @@ def spot(v, x, y, kind="s", col=LGT, r=0.062, lab=None, lab_off=(0.0, -0.13)):
 
 def pendant(v, x, y, col=LGT, r=0.10, lab=None, lab_off=(0.0, -0.19)):
     """Παροχή οροφής για κρεμαστό / διακοσμητικό φωτιστικό."""
+    lab_off = _lo(v, lab_off)
     r = r * getattr(v, "sym", 1.0)
     v.circle(x, y, r + 0.012, fill=(1, 1, 1))
     v.circle(x, y, r, fill=(1, 1, 1), stroke=col, lw=1.0)
@@ -165,6 +185,7 @@ def pendant(v, x, y, col=LGT, r=0.10, lab=None, lab_off=(0.0, -0.19)):
 
 def wall_light(v, x, y, d, col=LGT, r=0.075, lab=None, kind="ap", lab_off=None):
     """Απλίκα / παροχή τοίχου (ap) · φωτιστικό καθρέπτη (mir) · στεγανό εξωτερικό (ext)."""
+    lab_off = _lo(v, lab_off)
     nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     pts = []
     for i in range(0, 13):
@@ -183,6 +204,7 @@ def wall_light(v, x, y, d, col=LGT, r=0.075, lab=None, kind="ap", lab_off=None):
 
 
 def led_line(v, a, b, col=LGT, lab=None, lab_off=(0, -0.10)):
+    lab_off = _lo(v, lab_off)
     c = v.c; c.saveState(); c.setLineCap(1)
     v.line(a[0], a[1], b[0], b[1], color=(1, 1, 1), lw=3.0)
     v.line(a[0], a[1], b[0], b[1], color=col, lw=1.5, dash=[3.2, 1.8])
@@ -193,6 +215,7 @@ def led_line(v, a, b, col=LGT, lab=None, lab_off=(0, -0.10)):
 
 def track(v, a, b, heads=3, col=LGT, lab=None, lab_off=(0, -0.14), w=0.045):
     """Ράγα φωτισμού (μαγνητική 48 V, χωνευτή στην ψευδοροφή) με κινητές κεφαλές."""
+    lab_off = _lo(v, lab_off)
     L = math.hypot(b[0] - a[0], b[1] - a[1]); ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; px, py = -uy, ux
     pts = [(a[0] + px * w, a[1] + py * w), (b[0] + px * w, b[1] + py * w), (b[0] - px * w, b[1] - py * w), (a[0] - px * w, a[1] - py * w)]
     v.poly(pts, fill=(1, 1, 1), stroke=(1, 1, 1), lw=2.2)
@@ -207,6 +230,7 @@ def track(v, a, b, heads=3, col=LGT, lab=None, lab_off=(0, -0.14), w=0.045):
 # ---------------------------------------------------------------- πίνακας, κουτιά, οδεύσεις
 def panel(v, r, col=FEED, lab=None, lab_off=(0.0, 0.0), anchor="c"):
     """Ηλεκτρικός πίνακας (χωνευτός): ορθογώνιο μισό γεμάτο."""
+    lab_off = _lo(v, lab_off)
     x0, y0, x1, y1 = r
     v.rect(x0, y0, x1, y1, fill=(1, 1, 1), stroke=(1, 1, 1), lw=2.4)
     v.rect(x0, y0, x1, y1, fill=(1, 1, 1), stroke=col, lw=1.0)
@@ -214,20 +238,21 @@ def panel(v, r, col=FEED, lab=None, lab_off=(0.0, 0.0), anchor="c"):
         v.poly([(x0, y0), (x1, y0), (x0, y1)], fill=col)
     else:
         v.poly([(x0, y0), (x1, y0), (x0, y1)], fill=col)
-    if lab:
+    if lab and vis(v, (x0 + x1) / 2 + lab_off[0], (y0 + y1) / 2 + lab_off[1]):
         X, Y = v.p((x0 + x1) / 2 + lab_off[0], (y0 + y1) / 2 + lab_off[1])
         P.pill(X, Y, lab, None, col, anchor, 6.2 * getattr(v, "t", 1.0))
 
 
 def cabinet(v, r, col=DAT, lab=None, lab_off=(0.0, 0.0), anchor="c", hatch=True):
     """Ερμάριο ασθενών / συλλέκτης / κέντρο καλωδίωσης: ορθογώνιο με διαγράμμιση."""
+    lab_off = _lo(v, lab_off)
     x0, y0, x1, y1 = r
     pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     v.poly(pts, fill=(1, 1, 1), stroke=(1, 1, 1), lw=2.2)
     if hatch:
         v.hatch(pts, 0.05, 45, col, 0.35)
     v.poly(pts, stroke=col, lw=0.9)
-    if lab:
+    if lab and vis(v, (x0 + x1) / 2 + lab_off[0], (y0 + y1) / 2 + lab_off[1]):
         X, Y = v.p((x0 + x1) / 2 + lab_off[0], (y0 + y1) / 2 + lab_off[1])
         P.pill(X, Y, lab, None, col, anchor, 5.6 * getattr(v, "t", 1.0))
 
@@ -331,6 +356,7 @@ def beam(v, r, name=None, lpos=None, rot=0):
 # ---------------------------------------------------------------- ασθενή / πυρανίχνευση / αυτοματισμοί
 def data_out(v, x, y, d, n=1, col=DAT, lab=None, r=0.085, kind="data", lab_off=None):
     """Λήψη δικτύου RJ45 (τρίγωνο στον τοίχο)· n = πλήθος θυρών. kind: data · tv (ομοαξονικό / δορυφορικό – τρίγωνο γεμάτο) · fo (οπτική ίνα)."""
+    lab_off = _lo(v, lab_off)
     nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     pts = [(x - tx * r, y - ty * r), (x + tx * r, y + ty * r), (x + nx * r * 1.55, y + ny * r * 1.55)]
     v.poly(pts, fill=(1, 1, 1), stroke=(1, 1, 1), lw=2.0)
@@ -344,6 +370,7 @@ def data_out(v, x, y, d, n=1, col=DAT, lab=None, r=0.085, kind="data", lab_off=N
 
 def ceil_dev(v, x, y, txt, col=DAT, r=0.10, lab=None, lab_off=(0, -0.19), fill=False):
     """Συσκευή οροφής: κύκλος με γράμματα (AP = access point · Κ = ανιχνευτής κίνησης · Σ = σειρήνα)."""
+    lab_off = _lo(v, lab_off)
     r = r * getattr(v, "sym", 1.0)
     v.circle(x, y, r + 0.012, fill=(1, 1, 1))
     v.circle(x, y, r, fill=col if fill else (1, 1, 1), stroke=col, lw=1.0)
@@ -355,6 +382,7 @@ def ceil_dev(v, x, y, txt, col=DAT, r=0.10, lab=None, lab_off=(0, -0.19), fill=F
 def wall_dev(v, x, y, d, txt, col=AUT, r=0.075, lab=None, fill=False, lab_off=None, off=0.0):
     """Συσκευή τοίχου: τετράγωνο με γράμμα (Θ = θερμοστάτης · ΘΤ = θυροτηλεόραση · Π = πληκτρολόγιο συναγερμού · Χ = χειριστήριο A/C).
     off > 0: το σύμβολο σχεδιάζεται πιο μέσα στον χώρο με στέλεχος ως τον τοίχο (συσκευή πάνω από άλλη στην ίδια κατακόρυφη)."""
+    lab_off = _lo(v, lab_off)
     nx, ny = _n(d); tx, ty = _t(d); r = r * getattr(v, "sym", 1.0)
     cx, cy = x + nx * (r + off), y + ny * (r + off)
     if off:
@@ -369,6 +397,7 @@ def wall_dev(v, x, y, d, txt, col=AUT, r=0.075, lab=None, fill=False, lab_off=No
 
 def detector(v, x, y, kind="smoke", col=FIR, r=0.085, lab=None, lab_off=(0, -0.17), ring=None):
     """Ανιχνευτής: τετράγωνο με Χ (καπνού) ή με τελεία (θερμοδιαφορικός)· ring = ακτίνα ελεύθερης ζώνης."""
+    lab_off = _lo(v, lab_off)
     r = r * getattr(v, "sym", 1.0)
     if ring:
         C().saveState(); C().setDash([1.5, 1.5]); v.circle(x, y, ring, stroke=col, lw=0.35); C().restoreState()
@@ -383,6 +412,7 @@ def detector(v, x, y, kind="smoke", col=FIR, r=0.085, lab=None, lab_off=(0, -0.1
 
 
 def unit_rect(v, r, col=HVC, lab=None, dashed=False, alpha=0.18, lab_off=(0, 0), anchor="c", size=5.6):
+    lab_off = _lo(v, lab_off)
     x0, y0, x1, y1 = r
     C().saveState(); C().setFillAlpha(alpha); v.rect(x0, y0, x1, y1, fill=col); C().restoreState()
     C().saveState()

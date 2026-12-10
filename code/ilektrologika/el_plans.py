@@ -10,6 +10,7 @@ M = W = A = None
 S = D.S50
 OX, OY = 96.9, 67.7
 PANEL_X = 900.0
+ZPANEL_X = 930.0                  # R22: στις μεγεθύνσεις περασμάτων η δεξιά στήλη στενότερη → η κάτοψη γεμίζει το φύλλο
 FLOORC = (0.50, 0.33, 0.12)       # οδεύσεις στο γέμισμα δαπέδου
 WALLC = (0.10, 0.36, 0.72)        # οριζόντιες οδεύσεις μέσα σε τοίχο
 SLABC = (0.80, 0.50, 0.10)
@@ -28,9 +29,79 @@ def C():
     return P.C
 
 
-def _plan(fn, title):
+def set_panel(x=None):
+    """Όριο της δεξιάς στήλης (pt). Χωρίς όρισμα: το κανονικό των φύλλων 1:50."""
+    x = PANEL_X if x is None else x
+    P.PANEL_X = x; P.PX = x + 12; P.PW = PAGE_W - 20 - x - 24
+
+
+def base_quiet(v):
+    """R22 – ΗΣΥΧΟ υπόβαθρο για τα φύλλα περασμάτων: τοίχοι ανοιχτό γκρι, σκυρόδεμα μεσαίο γκρι, κουφώματα, πόρτες, είδη υγιεινής, ντουλάπες έως οροφή και κουζίνα πολύ αχνά.
+    ΧΩΡΙΣ έπιπλα (καναπές, κρεβάτια, τραπέζια) – δεν παίζουν ρόλο στα περάσματα. Η ίδια γεωμετρία με το P.base (μοντέλο τοιχοποιιών)."""
+    t01 = P.sheet_t01; t01.M = W; c = v.c; t = getattr(v, "t", 1.0)
+    for poly in W.FLOORS:
+        v.poly(poly, fill=(0.972, 0.972, 0.968))
+    t01.draw_core(v)
+    for item in getattr(W, "EQUIP", []):
+        if item[0] in ("tall", "hob", "sink", "appl") or (item[0] == "rect" and item[1] >= 9.6 and item[2] >= 7.6):
+            t01.equip(v, item, False)
+    for wd in W.WARDROBES:
+        t01.wardrobe(v, wd["r"], washing=wd.get("washing", False), depth=wd["depth"], joinery=wd.get("joinery", False), poly=wd.get("poly"))
+    c.saveState(); c.setFillColorRGB(1, 1, 1); c.setFillAlpha(0.58); c.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1); c.restoreState()
+    for poly in list(W.ETICS) + list(W.ETICS5):
+        v.poly(poly, fill=(0.955, 0.955, 0.96), stroke=(0.74, 0.74, 0.78), lw=0.25)
+    for poly in W.COLS2:
+        x0, y0, x1, y1 = W.bbox(poly)
+        if (x1 - x0) >= (y1 - y0):
+            yo = y0 if (y0 + y1) / 2 < 5.2 else y1
+            v.rect(x0, yo if yo == y0 else yo - 0.05, x1, yo + 0.05 if yo == y0 else yo, fill=(0.62, 0.63, 0.67))
+        else:
+            xo = x0 if (x0 + x1) / 2 < 6.5 else x1
+            v.rect(xo if xo == x0 else xo - 0.05, y0, xo + 0.05 if xo == x0 else xo, y1, fill=(0.62, 0.63, 0.67))
+    for w in W.WALLS:
+        v.poly(w["pts"], fill=(0.885, 0.885, 0.90), stroke=(0.52, 0.53, 0.57), lw=0.4)
+    for poly in W.COLS:
+        v.poly(poly, fill=(0.60, 0.61, 0.65), stroke=(0.34, 0.35, 0.40), lw=0.45)
+    kinds = getattr(W, "WIN_KINDS", {})
+    for i, poly in enumerate(W.WINS, 1):
+        t01.draw_window(v, poly, kinds.get(i))
+    for h, l, j in W.DOORS:
+        v.door(h, l, j, arc=(h != j))
+    for b in W.BATHS:
+        v.rect(*b["counter"], stroke=(0.62, 0.63, 0.67), lw=0.45, fill=(1, 1, 1))
+        x0, y0, x1, y1 = b["counter"]
+        v.circle((x0 + x1) / 2, (y0 + y1) / 2, 0.14, stroke=(0.62, 0.63, 0.67), lw=0.4)
+        P._toilet(v, *b["toilet"], col=(0.62, 0.63, 0.67), lw=0.45)
+        if b.get("shower"):
+            (gx0, gy0), (gx1, gy1) = b["screen"]
+            v.line(gx0, gy0, gx1, gy1, color=(0.50, 0.62, 0.78), lw=0.9)
+    for name, area, (x, y) in W.ROOMS:
+        x, y = ROOM_AT.get((x, y), (x, y))
+        if not D.vis(v, x, y):
+            continue
+        v.text(x, y, name.split(" ≈")[0], size=5.4 * (1.0 if t == 1.0 else 1.25), font="Inter-SemiBold", color=(0.70, 0.71, 0.75))
+
+
+BEAM_AT = {"Δ9.5": [(9.93, 1.20, 90)], "Δ3.1": [(5.80, 5.00, 0), (7.45, 4.95, 0)], "Δ9.1": [(9.55, 8.60, 90)], "Δ12.2": [(10.55, 7.72, 0)], "Δ10.1": [(13.22, 8.86, 90)]}   # ονόματα δοκών μακριά από σημεία / γραμμές
+ROOM_AT = {(0.35, 1.25): (0.35, 0.28), (5.55, 7.06): (3.30, 7.60), (5.9, 3.78): (5.92, 4.02), (11.47, 8.36): (10.85, 9.06), (10.37, 3.98): (10.62, 4.22)}   # ονόματα χώρων έξω από τους κορμούς
+
+
+def beams_quiet(v, names=True):
+    """R22: δοκάρια ως λεπτό διακεκομμένο περίγραμμα με το όνομά τους – χωρίς γέμισμα."""
+    c = v.c; col = (0.66, 0.40, 0.04)
+    for (bn, sec, x0, y0, x1, y1) in A.BEAMS:
+        c.saveState(); c.setDash([3.2, 1.8]); v.rect(x0, y0, x1, y1, stroke=col, lw=0.5); c.restoreState()
+        for lp in (BEAM_AT.get(bn) or ([A.BEAM_LABELS[bn]] if bn in A.BEAM_LABELS else [])) if names else []:
+            if D.vis(v, lp[0], lp[1]):
+                v.text(lp[0], lp[1], "%s %s" % (bn, sec), size=4.6 * getattr(v, "t", 1.0) ** 0.75, font="Inter-SemiBold", color=col, rot=lp[2], bg=True)
+
+
+def _plan(fn, title, quiet=False):
     P.begin_plan(); v = P.view(OX, OY, S); v.sym = 1.0
-    P.base(v, W, site=False, rooms=True, furniture=True)
+    if quiet:
+        base_quiet(v)
+    else:
+        P.base(v, W, site=False, rooms=True, furniture=True)
     kitchen_tags(v)
     fn(v)
     P.end_plan()
@@ -63,11 +134,32 @@ def _plan_zoom(fn, title, box, den):
     return v
 
 
+def plan_extent(x0, y0, den):
+    """Το ορθογώνιο (m) που δείχνει μια μεγέθυνση που γεμίζει το φύλλο, με αρχή (x0, y0) και κλίμακα 1:den."""
+    s = P.mm_scale(den)
+    return (x0, y0, x0 + (ZPANEL_X - 40) / s, y0 + (P.TOP - P.BOT) / s)
+
+
+def _plan_fill(fn, title, x0, y0, den, bar="l"):
+    """R22: μεγέθυνση που ΓΕΜΙΖΕΙ όλο τον χώρο σχεδίου του φύλλου – πάνω αριστερή γωνία = (x0, y0) m, κλίμακα 1:den. Καλείται με set_panel(ZPANEL_X).
+    Σύμβολα × 0,62, κείμενα × 1,45, αποστάσεις ετικετών × 0,58 → στο 1:25 όλα ≈ 1,2–1,45 φορές μεγαλύτερα από το 1:50 και η γεωμετρία 2 φορές."""
+    s = P.mm_scale(den)
+    P.begin_plan(); v = P.view(20 - x0 * s, (PAGE_H - P.TOP) - y0 * s, s); v.sym = 0.62; v.t = 1.45; v.labk = 0.58; v.zoom = den
+    ex = plan_extent(x0, y0, den); v.box = (ex[0] + 0.03, ex[1] + 0.03, ex[2] - 0.14, ex[3] - 0.07)        # κείμενα μόνο μέσα στο σχέδιο (el_draw.vis)
+    base_quiet(v)
+    kitchen_tags(v)
+    fn(v)
+    P.end_plan()
+    P.view_title(title, "Κλίμακα 1:%d" % den)
+    P.scale_bar(den, x=34 if bar == "l" else P.PANEL_X - 48 - 2 * s, y=(P.TOP - 36) if bar == "tr" else (P.BOT + 16), marks=(0, 1, 2))
+    return v
+
+
 def kitchen_tags(v):
     """R17: ψυγείο στη ΝΔ γωνία της κουζίνας · πλυντήριο πιάτων δεξιά του νεροχύτη (τα έπιπλα του σχεδίου τοιχοποιιών δεν τα γράφουν)."""
     f, d = M.FRIDGE, M.DISHW
-    D.halo_text(v, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2 + 0.16, "ΨΥΓΕΙΟ", size=3.8, color=MUTE)
-    D.halo_text(v, (d[0] + d[2]) / 2, d[1] + 0.07, "ΠΛ. ΠΙΑΤΩΝ", size=3.4, color=MUTE)
+    D.halo_text(v, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2 + 0.16, "ΨΥΓΕΙΟ", size=3.8 * getattr(v, "t", 1.0), color=MUTE)
+    D.halo_text(v, (d[0] + d[2]) / 2, d[1] + 0.07, "ΠΛ. ΠΙΑΤΩΝ", size=3.4 * getattr(v, "t", 1.0), color=MUTE)
 
 
 def _finish(no, theme, sub2, scale="Κλίμακα 1:50 · A3"):
@@ -79,10 +171,10 @@ def _opt(t, i):
 
 
 # ================================================================ στρώσεις σχεδίασης
-def panel(v, lab=True):
+def panel(v, lab=True, lab_off=(0.42, -0.02), anchor="l"):
     D.zone(v, M.TN, FEED, alpha=0.06, dash=(2.2, 1.4), lw=0.6)
     p = M.PANEL
-    D.panel(v, (p["x"] - 0.10, p["y0"], p["x"], p["y1"]), lab="ΓΠ" if lab else None, lab_off=(0.42, -0.02), anchor="l")
+    D.panel(v, (p["x"] - 0.10, p["y0"], p["x"], p["y1"]), lab="ΓΠ" if lab else None, lab_off=lab_off, anchor=anchor)
     if lab:
         D.halo_text(v, (M.TN[0] + M.TN[2]) / 2 - 0.03, M.TN[1] + 0.13, "ΤΝ", size=4.6, color=FEED)
 
@@ -184,7 +276,7 @@ def data(v, labels=False, faint=False):
 
 DATA_LAB = {"D1": (-0.10, -0.42), "TV1": (0.16, -0.42), "D3": (-0.06, -0.40), "TV2": (0.20, -0.40), "D5": (-0.06, -0.40), "TV3": (0.22, -0.40),
             "D2": (0.06, 0.42), "D4": (0.10, 0.42), "D6": (0.46, -0.04)}
-DEV_LAB = {"ΘΤ": (-0.50, -0.02), "ΠΛ": (-0.50, 0.06), "ΚΟ": (0.46, 0.06), "ΦΕ": (0.46, -0.06)}
+DEV_LAB = {"ΘΤ": (-0.50, -0.26), "ΠΛ": (-0.50, 0.06), "ΚΟ": (0.46, 0.06), "ΦΕ": (0.46, -0.06)}
 
 
 def detectors(v, labels=False, ring=False, faint=False):
@@ -293,7 +385,7 @@ def _leg():
     L["e_pass"] = ("Π πέρασμα καλωδίων: ζώνη οπών ή διέλευση κάτω από δοκό μέσα σε τοίχο", lambda v: D.pass_zone(v, (0.06, -0.08, 0.36, 0.08)))
     L["e_chan"] = ("Κανάλι 3 cm στον βόρειο τοίχο του καθιστικού (ο τοίχος +5,5 cm)", lambda v: D.channel(v, (0.04, -0.035, 0.38, 0.035)))
     L["e_weakr"] = ("Ασθενή στο κενό της ψευδοροφής, χωριστά από τα ισχυρά", lambda v: D.route(v, [(0.03, 0), (0.40, 0)], col=DAT, lw=1.5, dash=[4, 1.6], halo=False))
-    L["e_hole"] = ("ΟΠ οπή με χιτώνιο Ø75 (ΟΠ2 Ø90) σε δοκάρι, στη μέση του ύψους του (χιτώνιο στο καλούπι)", lambda v: v.line(0.21, -0.07, 0.21, 0.07, color=(0.62, 0.10, 0.62), lw=2.6))
+    L["e_hole"] = ("ΟΠ οπή με χιτώνιο Ø75 σε δοκάρι, στη μέση του ύψους του (χιτώνιο στο καλούπι)", lambda v: v.line(0.21, -0.07, 0.21, 0.07, color=(0.62, 0.10, 0.62), lw=2.6))
     L["e_out"] = ("Προς το shaft: boiler ηλιακού (δώμα)", lambda v: D.route(v, [(0.03, 0), (0.40, 0)], col=FEED, lw=1.3, dash=[3, 1.5], halo=False))
     L["e_dim"] = ("Απόσταση (m) από τη γωνία του χώρου ή την κάσα της πόρτας – στον άξονα του κουτιού", lambda v: D.dim_chain(v, (0.05, 0), (0.37, 0), "0,45"))
     L["e_dimspot"] = ("Αλυσίδα διαστάσεων (m) της σειράς / στήλης φωτιστικών: από παρειά τοίχου ως τον άξονα κάθε φωτιστικού", lambda v: D.dim_chain(v, (0.05, 0), (0.37, 0), "1,20"))
