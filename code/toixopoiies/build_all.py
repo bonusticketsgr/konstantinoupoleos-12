@@ -34,22 +34,64 @@ c.setPageCompression(1)
 # R36 (27/11 βράδυ): ανά όροφο κάτοψη + φύλλα ΧΑΡΑΞΗΣ (τούβλα / γυψοσανίδες – ή ένα κοινό όταν η μία φάση έχει < 3 τοίχους),
 # μετά είδη, προμέτρηση, m² ανά τοίχο. Η αρίθμηση των φύλλων και οι παραπομπές υπολογίζονται εδώ.
 from sheet_xaraxi import sheet_xaraxi, phases_for
+# R38 (10/12/2026 – Γιάννης: «στις τοιχοποιίες να είναι όλα σε μια κάτοψη, όλοι οι τύποι, και να μπουν και εκεί κάποιες τομές»):
+# ανά όροφο ΜΙΑ κάτοψη με όλα τα είδη (τα φύλλα «χάραξη τούβλων» / «χάραξη γυψοσανίδων» δεν τυπώνονται – SHOW_XARAXI) + φύλλα ΤΥΠΙΚΩΝ ΤΟΜΩΝ,
+# κομμένων από τα ίδια μοντέλα (code/anopseis/tomes.py: τοίχοι από εδώ, πλάκες / δοκοί / ψευδοροφές από τα μοντέλα των ανόψεων).
+# Το υπόγειο δεν έχει μοντέλο φέροντα οργανισμού (ούτε ψευδοροφή) → χωρίς φύλλο τομών.
+SHOW_XARAXI = False
+sys.path.insert(0, os.path.join(HERE, "..", "anopseis"))
+import importlib
+import tomes
+ANOPSI = {id(G): "gf_anopsi", id(B): "b1_anopsi", id(F): "f4_anopsi", id(S): "s_anopsi"}
 MODELS = [Y, G, B, F, S]
-seq = []                                   # [("plan", M) | ("xar", M, phase)]
+
+
+def wall_sections(M_):
+    """[(A, [specs])] – ένα στοιχείο ανά φύλλο τομών του ορόφου."""
+    if id(M_) not in ANOPSI:
+        return []
+    A = importlib.import_module(ANOPSI[id(M_)])
+    ids = {sp["id"]: sp for sp in A.SECTIONS}
+    return [(A, [ids[i] for i in grp]) for grp in getattr(A, "SECTION_SHEETS_WALL", getattr(A, "SECTION_SHEETS", []))]
+
+
+seq = []                                   # [("plan", M) | ("xar", M, phase) | ("sec", M, A, specs)]
 for M_ in MODELS:
     seq.append(("plan", M_))
-    for ph in phases_for(M_):
-        seq.append(("xar", M_, ph))
+    if SHOW_XARAXI:
+        for ph in phases_for(M_):
+            seq.append(("xar", M_, ph))
+    for A_, specs in wall_sections(M_):
+        seq.append(("sec", M_, A_, specs))
 n_plan = len(seq)
 TOTAL = n_plan + 3 - 1 + n_pages(MODELS)   # + είδη + προμέτρηση + φύλλα ανά τοίχο
 NO = lambda k: "Τ-%02d" % k
-sheet_t01.REFS = {"types": NO(n_plan + 1), "qty": NO(n_plan + 2), "walls": NO(n_plan + 3)}
-plan_no = {}
+plan_no, sec_no = {}, {}
 for k, item in enumerate(seq, 1):
     if item[0] == "plan":
-        use(item[1]); plan_no[id(item[1])] = NO(k); sheet_t01.sheet_t01(c, NO(k), total=TOTAL); c.showPage()
-    else:
+        plan_no[id(item[1])] = NO(k)
+    elif item[0] == "sec":
+        sec_no.setdefault(id(item[1]), []).append(NO(k))
+for k, item in enumerate(seq, 1):
+    if item[0] == "plan":
+        M_ = item[1]
+        use(M_)
+        secs = [sp for _, specs in wall_sections(M_) for sp in specs]
+        sheet_t01.SECTION_MARKS = (lambda v, secs=secs: tomes.mark_sections(v, secs, size=7.5, only_ends=True)) if secs else None
+        sheet_t01.REFS = {"types": NO(n_plan + 1), "qty": NO(n_plan + 2), "walls": NO(n_plan + 3), "sections": " · ".join(sec_no.get(id(M_), []))}
+        sheet_t01.sheet_t01(c, NO(k), total=TOTAL); c.showPage()
+    elif item[0] == "xar":
         use(item[1]); sheet_xaraxi(c, item[1], item[2], NO(k), total=TOTAL, plan_ref=plan_no[id(item[1])]); c.showPage()
+    else:
+        _, M_, A_, specs = item
+        use(M_)
+        tomes.sheet_sections(c, A_, NO(k), specs, mode="wall", total=TOTAL,
+                             theme="ΤΟΙΧΟΠΟΙΙΕΣ – ΤΥΠΙΚΕΣ ΤΟΜΕΣ " + " · ".join(sp["id"] for sp in specs),
+                             sub="Από πού ως πού χτίζεται κάθε τοίχος · ύψος · πρέκια / ποδιές · κάτοψη: %s" % plan_no[id(M_)],
+                             floor=M_.SHEET["floor"], base=M_.SHEET["base"], rev=M_.REV, date=M_.DATE,
+                             key_plan=tomes.key_plan_fn(A_, sheet_t01, specs))
+        c.showPage()
+sheet_t01.SECTION_MARKS = None
 DATE_ALL = max((m.DATE for m in MODELS), key=lambda d: d.split("/")[::-1])   # ημερομηνία της νεότερης αναθεώρησης
 REVS = "ΥΠ %s · ΙΣ %s · Β1 %s · Δ %s · ΣΟΦ %s" % (Y.REV, G.REV, B.REV, F.REV, S.REV)
 PLANS = "%s…%s" % (NO(1), NO(n_plan))

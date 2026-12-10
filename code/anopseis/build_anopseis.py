@@ -43,6 +43,8 @@ if __name__ == "__main__":
     n = 0
     for k, m, nrows in ms:
         sheets.bind(m)
+        ns = sheets.n_section_sheets()
+        sheets.SEC_REF = " · ".join("ΑΝ-%02d" % (n + 2 + i) for i in range(ns))      # τα φύλλα τομών ακολουθούν το φύλλο σταθμών
         for fn in sheets.sheets_for():
             n += 1
             fn(c, "ΑΝ-%02d" % n); c.showPage()

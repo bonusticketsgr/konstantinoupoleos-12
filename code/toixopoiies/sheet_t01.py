@@ -417,6 +417,7 @@ def draw_window(v, poly, kind=None):
         # "D": μόνο κάσα – το φύλλο και το τόξο από τα DOORS
         a += Ls
 
+SECTION_MARKS = None       # R38 (10/12/2026): ίχνη των τυπικών τομών πάνω στην κάτοψη – συνάρτηση f(v) που τη θέτει το build_all ανά όροφο
 REFS = {"types": "Τ-06", "qty": "Τ-07", "walls": "Τ-08"}   # αριθμοί φύλλων για τις παραπομπές (τα θέτει το build_all)
 _BC = {}
 
@@ -684,11 +685,12 @@ def wall_key(c, x, y, w=214):
     if getattr(M, "ETICS5", None):
         rows.append((M.ETICS5_FILL, "flat", "", "Θερμοπρόσοψη ETICS 5 cm (κλιμακοστάσιο / πυρήνας)", "5 cm"))
     rh, pad = 8.6, 6
-    h = 14 + rh * len(rows) + pad + 8
+    h = 14 + rh * len(rows) + pad + 8 + 7          # + 7: γραμμή παραπομπών κάτω (R38)
     c.saveState()
     c.setFillColorRGB(1, 1, 1); c.setStrokeColorRGB(*DARK); c.setLineWidth(0.5); c.rect(x, y, w, h, stroke=1, fill=1)
     c.setFont("Inter-SemiBold", 6.0); c.setFillColorRGB(*DARK); c.drawString(x + pad, y + h - 10, "ΥΠΟΜΝΗΜΑ ΤΟΙΧΟΠΟΙΙΩΝ")
-    c.setFont("Inter", 4.4); c.setFillColorRGB(*GREY); c.drawRightString(x + w - pad, y + h - 10, "τομές 1:4: %s · προμέτρηση: %s · ανά τοίχο: %s" % (REFS["types"], REFS["qty"], REFS["walls"]))
+    c.setFont("Inter", 4.4); c.setFillColorRGB(*GREY)
+    c.drawString(x + pad, y + 4.5, ("τυπικές τομές: %s · " % REFS["sections"] if REFS.get("sections") else "") + "είδη 1:4: %s · προμέτρηση: %s · ανά τοίχο: %s" % (REFS["types"], REFS["qty"], REFS["walls"]))
     c.setLineWidth(0.3); c.setStrokeColorRGB(0.70, 0.70, 0.72); c.line(x + pad, y + h - 14, x + w - pad, y + h - 14)
     for i, (fill, kind, tid, name, th) in enumerate(rows):
         yy = y + h - 14 - 2 - (i + 1) * rh
@@ -737,6 +739,8 @@ def scale_bar(c, x, y, pt_per_m, metres=(0, 0.5, 1, 2), label="ΚΛΙΜΑΚΑ"):
 def sheet_t01(c, sheet_no="Τ-01", total=None):
     v = View(c, OX, OY, getattr(M, "PT_PER_M", PT_PER_M_60))
     draw_plan(v)
+    if SECTION_MARKS:
+        SECTION_MARKS(v)
     if getattr(M, "SITE", None):      # λευκό κάτω από το υπόμνημα τίτλου (το υπόβαθρο φτάνει ως εκεί)
         c.setFillColorRGB(1, 1, 1); c.rect(20, 20, PAGE_W - 40, 72, stroke=0, fill=1)
     north_arrow(c, 1150, 795)
@@ -745,7 +749,7 @@ def sheet_t01(c, sheet_no="Τ-01", total=None):
     wall_key(c, kx, ky)
     SH = getattr(M, "SHEET", B1_SHEET)
     frame_and_title(c, sheet_no, "ΚΑΤΟΨΗ ΤΟΙΧΟΠΟΙΙΩΝ – " + SH["floor_short"].upper() if SH["floor_short"] != "Β΄ ΟΡΟΦΟΥ" else "ΚΑΤΟΨΗ ΤΟΙΧΟΠΟΙΙΩΝ – Β΄ ΟΡΟΦΟΣ",
-                    "Είδη τοιχοποιιών · διαστάσεις χάραξης · κουφώματα · εξώστες", SH["floor"],
+                    "Όλα τα είδη τοιχοποιίας σε μία κάτοψη · διαστάσεις χάραξης · κουφώματα" + (" · ίχνη τομών" if SECTION_MARKS else ""), SH["floor"],
                     SH["base"], getattr(M, "SCALE_TXT", "Κλίμακα 1:60 · A3"), M.REV, M.DATE, total=total)
     # υπόμνημα αλλαγών R15 (πάνω δεξιά) – R11/R22: ΔΕΝ τυπώνεται όταν το μοντέλο έχει SHOW_LEGEND = False (Γιάννης 07/11: «τις σημειώσεις δεν τις θέλω στα σχέδια»)
     if not getattr(M, "SHOW_LEGEND", True):

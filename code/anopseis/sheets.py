@@ -516,6 +516,272 @@ def sheet_an01(c, no="ΑΝ-01"):
     title(c, no, "ΑΝΟΨΗ – ΣΤΑΘΜΕΣ · ΔΟΚΟΙ · ΚΟΥΡΤΙΝΕΣ", A.SUB_AN01)
 
 
+
+# ======================================================================== ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ (R29 Β1 – 10/12/2026)
+# Γιάννης 10/12/2026: «από το φύλλο ανόψεων βγάλ' τα όλα, να έχουμε μόνο τα υψόμετρα σε κάθε σημείο και να φαίνεται πού μπαίνει γυψοσανίδα·
+# να φτιαχτεί άλλο φύλλο κλιματισμού και άλλο φύλλο φωτισμού· στις ανόψεις να έχουμε και κάποιες τυπικές τομές».
+# Το φύλλο δείχνει ΜΟΝΟ: τοίχους (χωρίς έπιπλα), τις ζώνες όπου μπαίνει γυψοσανίδα (με το είδος της), τη στάθμη κάθε ζώνης, τις μετώπες
+# (κατακόρυφη γυψοσανίδα ανάμεσα σε δύο στάθμες, με το ύψος της) και τα ίχνη των τομών. Δοκοί, κουρτίνες, έπιπλα, μονάδες, φώτα → στα άλλα φύλλα / τομές.
+GB = (0.55, 0.36, 0.12)          # γυψοσανίδα (ακμές / μετώπες)
+GBW = (0.10, 0.50, 0.38)         # ανθυγρή
+import tomes
+
+
+def _wet(z):
+    r = z.get("room", "")
+    return "ΛΟΥΤΡΟ" in r or "WC" in r
+
+
+def zone_edges():
+    """Ακμές των ζωνών: steps = [(x0, y0, x1, y1, lo, hi, nx, ny)] (nx, ny προς την ψηλότερη), free = [(x0, y0, x1, y1)]."""
+    rs = [(r, z) for z in A.ZONES if not z.get("exposed") for r in z["rects"]]
+    steps, free = [], []
+    tol = 0.012
+    for r, z in rs:
+        x0, y0, x1, y1 = r
+        for axis, const, a, b, n in (("V", x0, y0, y1, (-1, 0)), ("V", x1, y0, y1, (1, 0)), ("H", y0, x0, x1, (0, -1)), ("H", y1, x0, x1, (0, 1))):
+            segs = [(a, b)]
+            for q, w in rs:
+                if q is r:
+                    continue
+                if axis == "V":
+                    other = q[0] if n[0] > 0 else q[2]
+                    lo_, hi_ = max(a, q[1]), min(b, q[3])
+                else:
+                    other = q[1] if n[1] > 0 else q[3]
+                    lo_, hi_ = max(a, q[0]), min(b, q[2])
+                if abs(other - const) > tol or hi_ - lo_ < 0.03:
+                    continue
+                d = w["level"] - z["level"]
+                if w is not z and d > 0.015:
+                    steps.append(((const, lo_, const, hi_) if axis == "V" else (lo_, const, hi_, const)) + (z["level"], w["level"]) + n)
+                elif w is not z and abs(d) <= 0.015 and (z.get("box") or w.get("box") or z.get("beam_board") or w.get("beam_board")) and id(z) < id(w):
+                    free.append((const, lo_, const, hi_) if axis == "V" else (lo_, const, hi_, const))
+                segs = [t for seg in segs for t in tomes._sub(seg, [(lo_, hi_)])]
+            for p_, q_ in segs:
+                if q_ - p_ > 0.03:
+                    free.append((const, p_, const, q_) if axis == "V" else (p_, const, q_, const))
+    return steps, free
+
+
+def plan_bare(v):
+    """Μόνο τοίχοι / κολόνες / κουφώματα / πόρτες + πυρήνας (σκάλα, ανελκυστήρας) – χωρίς έπιπλα, ντουλάπες, εξοπλισμό, περιβάλλοντα χώρο."""
+    W = A.W
+    saved = {k: getattr(W, k) for k in ("SITE", "COLS2") if hasattr(W, k)}
+    if hasattr(W, "SITE"):
+        W.SITE = None
+    W.COLS2 = []                       # στηθαία εξωστών: δεν αφορούν την ψευδοροφή
+    sheet_t01.M = W
+    try:
+        sheet_t01.draw_plan(v, with_labels=False, with_dims=False, with_furniture=False, with_text=False)
+        sheet_t01.draw_core(v)
+    finally:
+        for k, val in saved.items():
+            setattr(W, k, val)
+
+
+def _gb_sub(z):
+    void = round((A.SLABS[z["slab"]] - z["level"]) * 100) if z["slab"] in A.SLABS else None
+    r = z.get("room", "")
+    if z.get("beam_board"):
+        return "κάτω από δοκό"
+    if z.get("box"):
+        return "κούτελο" if "ΚΟΥΤΕΛΟ" in r else ("ψευδοδοκός" if "ΨΕΥΔΟΔΟΚ" in r else "κουτί")
+    return "κενό %d cm" % void if void is not None else None
+
+
+SEC_REF = ""          # αριθμοί των φύλλων τομών του ορόφου (τους θέτει το build)
+
+
+GB_LIGHT, GB_DARK = (0.985, 0.955, 0.88), (0.87, 0.77, 0.58)
+
+
+def gb_fill(level):
+    lv = sorted({z["level"] for z in A.ZONES if not z.get("exposed")})
+    if len(lv) < 2:
+        return GB_LIGHT
+    t = (lv[-1] - level) / (lv[-1] - lv[0])
+    return tuple(a + (b - a) * t for a, b in zip(GB_LIGHT, GB_DARK))
+
+
+def _zname(z):
+    if z.get("box") or z.get("beam_board"):
+        return tomes._short(z)
+    return z.get("sec_name") or z["room"].split(" (")[0]
+
+
+def sheet_levels(c, no="ΑΝ-01"):
+    v = view(c)
+    clip_on(c)
+    # ---- πού μπαίνει γυψοσανίδα: γέμισμα ανά στάθμη + διαγράμμιση ανά είδος
+    for z in A.ZONES:
+        for r in z["rects"]:
+            pts = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]
+            if z.get("exposed"):
+                v.rect(*r, fill=(1, 1, 1))
+                continue
+            v.rect(*r, fill=gb_fill(z["level"]))
+            if z.get("box"):
+                v.hatch(pts, 0.09, 45, (0.62, 0.50, 0.34), 0.35)
+            elif z.get("beam_board"):
+                v.hatch(pts, 0.07, 45, (0.62, 0.50, 0.34), 0.3, grid=True)
+            elif _wet(z):
+                v.hatch(pts, 0.14, -45, (0.45, 0.72, 0.62), 0.35)
+    for r in getattr(A, "VOIDS", []):
+        v.rect(*r, fill=(1, 1, 1))
+        v.hatch([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], 0.15, -45, (0.75, 0.75, 0.78), 0.3)
+    for cu in A.CURTAINS:             # εσοχές κουρτινών (όπου υπάρχουν): η γυψοσανίδα σταματά – ανοιχτό ως την πλάκα
+        if not cu.get("rail"):
+            v.rect(*cu["rect"], fill=POCKET_F, stroke=(0.35, 0.42, 0.50), lw=0.5)
+    slope_lines(v, labels=False)
+    steps, free = zone_edges()
+    for x0, y0, x1, y1 in free:
+        v.line(x0, y0, x1, y1, color=GB, lw=0.5)
+    for x0, y0, x1, y1, lo, hi, nx, ny in steps:
+        v.line(x0, y0, x1, y1, color=GB, lw=1.6)
+    plan_bare(v)
+    roof_hatch(v)
+    slope_lines(v, labels=True)
+    # ντουλάπες έως την οροφή ΧΩΡΙΣ ψευδοροφή από πάνω (λευκές περιοχές μέσα στα δωμάτια)
+    for name, r in A.TALL:
+        if not name.startswith(("ντουλάπα", "πλυντήριο")):
+            continue
+        cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        if any(q[0] - 0.02 <= cx <= q[2] + 0.02 and q[1] - 0.02 <= cy <= q[3] + 0.02 for z in A.ZONES for q in z["rects"]):
+            continue
+        if all(z.get("exposed") for z in A.ZONES):
+            continue
+        c.setDash([2.5, 1.5]); v.rect(*r, stroke=(0.60, 0.60, 0.64), lw=0.4); c.setDash([])
+        rot = 90 if (r[3] - r[1]) > (r[2] - r[0]) else 0
+        for lab in ("ντουλάπα έως την οροφή – χωρίς ψευδοροφή από πάνω", "ντουλάπα έως την οροφή", "ντουλάπα"):
+            if v.text_w(lab, 3.8, "Inter-Medium") < max(r[2] - r[0], r[3] - r[1]) - 0.10 and v.free(v.text_rect(cx, cy, lab, 3.8, "Inter-Medium", rot=rot), 0.02):
+                v.text(cx, cy, lab, size=3.8, color=GREY, font="Inter-Medium", bg=True, rot=rot)
+                break
+    for cu in A.CURTAINS:
+        if cu.get("rail"):
+            continue
+        x0, y0, x1, y1 = cu["rect"]
+        vert = (y1 - y0) > (x1 - x0)
+        lab = "εσοχή κουρτίνας %d×%d – χωρίς γυψοσανίδα" % (round(cu["width"] * 100), round(cu["depth"] * 100))
+        if "lab_at" in cu:
+            lx, ly, lr = cu["lab_at"]
+            v.text(lx, ly, lab, size=4.2, rot=lr, color=(0.25, 0.35, 0.50), font="Inter-Medium", bg=True)
+        elif vert:
+            v.text(x0 - 0.14 if x0 < 5 else x1 + 0.14, (y0 + y1) / 2 + 0.6, lab, size=4.2, rot=90, color=(0.25, 0.35, 0.50), font="Inter-Medium", bg=True)
+        else:
+            v.text((x0 + x1) / 2 - 1.2, y0 - 0.12, lab, size=4.2, color=(0.25, 0.35, 0.50), font="Inter-Medium", bg=True)
+    # ---- ύψος κάθε μετώπης
+    for x0, y0, x1, y1, lo, hi, nx, ny in steps:
+        L = abs(x1 - x0) + abs(y1 - y0)
+        if L < 0.85:
+            continue
+        txt = "μετώπη %d cm" % round((hi - lo) * 100)
+        mx, my = (x0 + x1) / 2 + nx * 0.085, (y0 + y1) / 2 + ny * 0.085
+        rot = 90 if x0 == x1 else 0
+        if v.free(v.text_rect(mx, my, txt, 4.0, "Inter-Medium", rot=rot), 0.01):
+            v.text(mx, my, txt, size=4.0, color=GB, font="Inter-Medium", rot=rot, bg=True)
+    # ---- στάθμη σε ΚΑΘΕ ζώνη (και σε κάθε τμήμα της)
+    for z in A.ZONES:
+        txt = z.get("tag_txt")
+        sub = None if z.get("exposed") else _gb_sub(z)
+        done = False
+        if z["id"] in A.ZONE_LABEL_AT:
+            x, y = A.ZONE_LABEL_AT[z["id"]]
+            level_tag(v, x, y, z["level"], size=7.4, sub=sub, txt=txt)
+            done = (x, y)
+        for r in sorted(z["rects"], key=lambda q: -(q[2] - q[0]) * (q[3] - q[1])):
+            if done and r[0] - 0.01 <= done[0] <= r[2] + 0.01 and r[1] - 0.01 <= done[1] <= r[3] + 0.01:
+                continue
+            w_, h_ = r[2] - r[0], r[3] - r[1]
+            cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+            s_ = txt or lfmt(z["level"])
+            if min(w_, h_) < 0.34 or max(w_, h_) < 0.75:          # στενή λωρίδα: τιμή κατά μήκος της
+                if max(w_, h_) < 0.55:
+                    continue
+                rot = 90 if h_ > w_ else 0
+                lab = "%s %s" % (s_, sub) if sub and max(w_, h_) > 1.6 else s_
+                if v.free(v.text_rect(cx, cy, lab, 5.0, "Inter-Bold", rot=rot), 0.0):
+                    v.text(cx, cy, lab, size=5.0, font="Inter-Bold", color=DARK, rot=rot, bg=True)
+            else:
+                if v.free(v.text_rect(cx, cy, s_, 7.0, "Inter-Bold"), 0.05):
+                    level_tag(v, cx, cy, z["level"], size=6.4 if done else 7.4, sub=sub if not done else None, txt=txt)
+    skip = ("ΚΑΝΑΛΑΤ", "ΚΜ1", "νησίδας", "ψευδοδοκός", "περασιά")
+    texts(v, [t for t in getattr(A, "TEXTS_LEVELS", getattr(A, "TEXTS_AN01", [])) if not any(k in t[2] for k in skip)])
+    dims(v, getattr(A, "DIMS_LEVELS", getattr(A, "DIMS_AN01", [])))
+    tomes.mark_sections(v, an_sections(), only_ends=True)
+    clip_off(c)
+    # ---- υπόμνημα
+    items = []
+    lv = sorted({z["level"] for z in A.ZONES if not z.get("exposed")}, reverse=True)
+    for l in lv:
+        rooms = []
+        for z in A.ZONES:
+            if z["level"] == l and not z.get("exposed"):
+                nm = _zname(z)
+                if nm not in rooms:
+                    rooms.append(nm)
+        items.append((_sw(gb_fill(l), (0.6, 0.6, 0.6)), "%s γυψοσανίδα: %s" % (lfmt(l), " · ".join(rooms))))
+    def _hsw(col, ang, grid=False, base=(0.96, 0.92, 0.82)):
+        def f(c_, x, y):
+            c_.setFillColorRGB(*base); c_.setStrokeColorRGB(0.6, 0.6, 0.6); c_.setLineWidth(0.5); c_.rect(x - 5, y - 3, 10, 6, stroke=1, fill=1)
+            c_.saveState(); p_ = c_.beginPath(); p_.rect(x - 5, y - 3, 10, 6); c_.clipPath(p_, stroke=0, fill=0)
+            c_.setStrokeColorRGB(*col); c_.setLineWidth(0.3)
+            for i in range(-4, 6):
+                if ang > 0 or grid:
+                    c_.line(x - 5 + i * 2.5, y - 3, x - 5 + i * 2.5 + 6, y + 3)
+                if ang < 0 or grid:
+                    c_.line(x - 5 + i * 2.5 + 6, y - 3, x - 5 + i * 2.5, y + 3)
+            c_.restoreState()
+        return f
+    if any(_wet(z) for z in A.ZONES if not z.get("exposed")):
+        items.append((_hsw((0.30, 0.62, 0.50), -1), "ΑΝΘΥΓΡΗ γυψοσανίδα (λουτρά / WC)"))
+    if any(z.get("box") for z in A.ZONES):
+        items.append((_hsw((0.62, 0.50, 0.34), 1), "κούτελο / ψευδοδοκός: κουτί γυψοσανίδας από τη στάθμη ως την πλάκα"))
+    if any(z.get("beam_board") for z in A.ZONES):
+        items.append((_hsw((0.62, 0.50, 0.34), 1, grid=True), "γυψοσανίδα κολλητά στην κάτω παρειά δοκού (περασιά)"))
+    if steps:
+        items.append((lambda c_, x, y: (c_.setStrokeColorRGB(*GB), c_.setLineWidth(1.6), c_.line(x - 6, y, x + 6, y), c_.setLineWidth(0.5)),
+                      "μετώπη: κατακόρυφη γυψοσανίδα ανάμεσα σε δύο στάθμες (ύψος σε cm)"))
+    if any(z.get("exposed") for z in A.ZONES):
+        items.append((_sw((1, 1, 1), (0.6, 0.6, 0.6)), "ΧΩΡΙΣ γυψοσανίδα – εμφανής πλάκα (στάθμη κάτω παρειάς πλάκας)"))
+    else:
+        items.append((_sw((1, 1, 1), (0.6, 0.6, 0.6)), "λευκό = ΧΩΡΙΣ ψευδοροφή (ντουλάπες έως την οροφή · κενό σκάλας · φρεάτιο · εξώστες)"))
+    if any(not cu.get("rail") for cu in A.CURTAINS):
+        items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
+    def _tag(c_, x, y):
+        c_.setFillColorRGB(*DARK); p_ = c_.beginPath(); p_.moveTo(x - 3, y + 2.5); p_.lineTo(x + 3, y + 2.5); p_.lineTo(x, y - 2.5); p_.close(); c_.drawPath(p_, stroke=0, fill=1)
+    items.append((_tag, "στάθμη ΚΑΤΩ επιφάνειας γυψοσανίδας από το τελικό δάπεδο του ορόφου · «κενό» = από την κάτω παρειά της πλάκας ως τη γυψοσανίδα"))
+    if an_sections():
+        def _sec(c_, x, y):
+            c_.setStrokeColorRGB(*tomes.SEC_C); c_.setLineWidth(1.3); c_.line(x - 6, y, x + 3, y); c_.line(x - 6, y, x - 6, y + 4); c_.setLineWidth(0.5)
+        items.append((_sec, "ίχνος τομής – βλ. τυπικές τομές %s" % SEC_REF))
+    legend(c, items, y=770)
+    title(c, no, "ΑΝΟΨΗ – ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ", getattr(A, "SUB_LEVELS", "Πού μπαίνει γυψοσανίδα · στάθμη κάθε ζώνης από το τελικό δάπεδο · μετώπες"))
+
+
+def an_sections():
+    """Οι τομές που τυπώνονται στο τεύχος ανόψεων (A.SECTION_SHEETS)· το μοντέλο μπορεί να έχει και άλλες για το τεύχος τοιχοποιιών."""
+    ids = {sp["id"]: sp for sp in getattr(A, "SECTIONS", [])}
+    return [ids[i] for grp in getattr(A, "SECTION_SHEETS", []) for i in grp]
+
+
+def section_sheets():
+    """Φύλλα τυπικών τομών του δεμένου ορόφου (A.SECTION_SHEETS = ομάδες τομών ανά φύλλο)."""
+    model = A
+    ids = {sp["id"]: sp for sp in getattr(model, "SECTIONS", [])}
+    out = []
+    for grp in getattr(model, "SECTION_SHEETS", []):
+        specs = [ids[i] for i in grp]
+
+        def fn(c, no, specs=specs, model=model):
+            tomes.sheet_sections(c, model, no, specs, mode="ceil", theme="ΑΝΟΨΗ – ΤΥΠΙΚΕΣ ΤΟΜΕΣ " + " · ".join(sp["id"] for sp in specs),
+                                 sub=getattr(model, "SUB_SECTIONS", "Πλάκα · δοκοί · ψευδοροφή με τις στάθμες της · κενά · μετώπες · τοίχοι"),
+                                 key_plan=tomes.key_plan_fn(model, sheet_t01, an_sections()))
+            north_arrow(c, 1150, 795) if False else None
+        out.append(fn)
+    return out
+
+
 # ======================================================================== ΑΝ-02 κλιματισμός
 def sheet_an02(c, no="ΑΝ-02"):
     v = view(c)
@@ -1028,9 +1294,15 @@ def _tri(c_, x, y):
     return pp
 
 
-SHEETS = (sheet_an01, sheet_an02, sheet_an03) + ((sheet_an04,) if SHOW_NOTES else ())   # ΑΝ-04 (έλεγχος / αλλαγές / ανοικτά) = μόνο κείμενο → εκτός τεύχους από 24/11
+SHEETS = (sheet_an01, sheet_an02, sheet_an03) + ((sheet_an04,) if SHOW_NOTES else ())   # παλιά διάταξη (ως Β1 R28) – δεν τυπώνεται πια
 
 
 def sheets_for():
-    """Φύλλα του δεμένου ορόφου: ΑΝ-01…03 (+04 μόνο με SHOW_NOTES) + ΑΝ-05 αναμονών όπου υπάρχουν (σοφίτα)."""
-    return SHEETS + ((sheet_an05,) if getattr(A, "STUBS", None) else ())
+    """Φύλλα του δεμένου ορόφου (R29 – Γιάννης 10/12/2026): ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ (καθαρό) · ΤΥΠΙΚΕΣ ΤΟΜΕΣ · ΚΛΙΜΑΤΙΣΜΟΣ · ΦΩΤΙΣΜΟΣ
+    (+ ΑΝ αναμονών όπου υπάρχουν – σοφίτα). Το παλιό ΑΝ «στάθμες · δοκοί · κουρτίνες» (sheet_an01) και το φύλλο ελέγχου δεν τυπώνονται."""
+    return (sheet_levels,) + tuple(section_sheets()) + (sheet_an02, sheet_an03) + ((sheet_an04,) if SHOW_NOTES else ()) + \
+        ((sheet_an05,) if getattr(A, "STUBS", None) else ())
+
+
+def n_section_sheets():
+    return len(getattr(A, "SECTION_SHEETS", []))
