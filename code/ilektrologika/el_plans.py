@@ -96,12 +96,26 @@ def beams_quiet(v, names=True):
                 v.text(lp[0], lp[1], "%s %s" % (bn, sec), size=4.6 * getattr(v, "t", 1.0) ** 0.75, font="Inter-SemiBold", color=col, rot=lp[2], bg=True)
 
 
+# R23: ονόματα χώρων της κανονικής κάτοψης (P.base) έξω από τα νέα φωτιστικά / τις αλυσίδες τους: «ΧΩΛ» έπεφτε πάνω στο νέο spot Χ4, «ΥΠΝΟΔΩΜΑΤΙΟ 1» πάνω στην αλυσίδα
+# της σειράς Υ1 / Υ4, «ΚΑΘΙΣΤΙΚΟ – ΤΡΑΠΕΖΑΡΙΑ» πάνω στη νέα θέση του ΚΙΝ1. Το μοντέλο τοιχοποιιών ΔΕΝ αλλάζει – η θέση αλλάζει μόνο όσο σχεδιάζεται το υπόβαθρο.
+ROOM_AT_BASE = {(5.9, 3.78): (5.58, 4.46), (3.0, 1.63): (2.65, 2.45), (5.55, 7.06): (3.95, 8.02)}
+
+
+def _base(v):
+    rooms = W.ROOMS
+    W.ROOMS = [(n, a, ROOM_AT_BASE.get(tuple(p), p)) for n, a, p in rooms]
+    try:
+        P.base(v, W, site=False, rooms=True, furniture=True)
+    finally:
+        W.ROOMS = rooms
+
+
 def _plan(fn, title, quiet=False):
     P.begin_plan(); v = P.view(OX, OY, S); v.sym = 1.0
     if quiet:
         base_quiet(v)
     else:
-        P.base(v, W, site=False, rooms=True, furniture=True)
+        _base(v)
     kitchen_tags(v)
     fn(v)
     P.end_plan()
@@ -124,7 +138,7 @@ def _plan_zoom(fn, title, box, den):
     c = C(); c.saveState(); cp = c.beginPath()
     (X0, Y1), (X1, Y0) = v.p(x0, y1), v.p(x1, y0)
     cp.rect(X0, Y1, X1 - X0, Y0 - Y1); c.clipPath(cp, stroke=0, fill=0)        # μόνο το κουτί της μεγέθυνσης – τίποτα έξω από αυτό
-    P.base(v, W, site=False, rooms=True, furniture=True)
+    _base(v)
     kitchen_tags(v)
     fn(v)
     c.restoreState()
@@ -181,12 +195,15 @@ def panel(v, lab=True, lab_off=(0.42, -0.02), anchor="l"):
 
 def lights(v, labels=False, groups=False, faint=False):
     col = (0.93, 0.74, 0.42) if faint else LGT
+    # R23: κλιμακοστάσιο χωρίς ψευδοροφή – ΚΛ1–ΚΛ3 χωνευτά στον ψευδοδοκό καλωδίων + απλίκα ΚΛ4 στον Τ2-10 (κοινόχρηστος πίνακας: γκρι, με το όνομά τους)
     for q in M.STAIR_SPOTS:
-        D.spot(v, q[2], q[3], q[1], col=(0.70, 0.70, 0.74))
+        D.spot(v, q[2], q[3], q[1], col=STAIRC, lab=q[0] if labels else None, lab_off=SPOT_LAB.get(q[0], (0.0, -0.13)))
+    for l in getattr(M, "STAIR_WALL", []):
+        D.wall_light(v, l[2], l[3], "N", col=STAIRC, kind="ap", lab=l[0] if labels else None, lab_off=WL_LAB.get(l[0]))
     for q in M.SPOTS:
         D.spot(v, q[2], q[3], q[1], col=col, lab=q[0] if labels else None, lab_off=SPOT_LAB.get(q[0], (0.0, -0.13)))
     for (n, x, y, g, t) in M.PENDANTS:
-        D.pendant(v, x, y, col=col, lab=n if labels else None)
+        D.pendant(v, x, y, col=col, lab=n if labels else None, lab_off=PEND_LAB.get(n, (0.0, -0.19)))
     for (n, a, b, g, t) in M.LED:
         D.led_line(v, a, b, col=col, lab=(n if (labels and t) else None))
     for (n, x, y, g, t) in M.EXT_SPOTS:
@@ -198,13 +215,17 @@ def lights(v, labels=False, groups=False, faint=False):
     if groups:
         for g, x, y in GROUP_TAGS:
             X, Y = v.p(x, y)
-            P.pill(X, Y, g, None, LGT, "c", 5.6)
+            P.pill(X, Y, g, None, STAIRC if g == "ΚΧ" else LGT, "c", 5.6)
 
 
+STAIRC = (0.62, 0.62, 0.67)                 # φωτιστικά κλιμακοστασίου – κοινόχρηστος πίνακας
 SPOT_LAB = {}
-WL_LAB = {}
-GROUP_TAGS = [("σ1", 4.55, 6.60), ("β", 8.47, 5.65), ("τ", 6.75, 7.25), ("σ2", 4.55, 8.40), ("ε", 12.405, 8.88), ("ζ", 2.75, 1.85), ("η", 4.20, 4.10), ("θ", 4.38, 0.36),
-              ("κ", 7.93, 2.45), ("μ", 6.05, 1.25), ("ν", 2.05, 4.42), ("μ2", 5.40, 3.06), ("ν2", 2.86, 4.78), ("ε2", 12.75, 8.22), ("ξ1", 3.40, 10.62), ("ξ2", -0.42, 0.70), ("ξ3", 10.575, 2.30)]
+WL_LAB = {"ΚΛ4": (0.0, -0.26)}
+PEND_LAB = {"ΚΡ1": (0.27, 0.03), "ΚΡ2": (-0.27, 0.03)}  # ετικέτα δίπλα στο σύμβολο, προς το κρεβάτι (πάνω του περνά το LED κεφαλαριού, κάτω η αλυσίδα διαστάσεων)
+# R23: ετικέτες ομάδων για τον νέο κάναβο (ανόψεις Β1 R32) – σ1 βόρεια + μεσαία σειρά του καθιστικού, σ2 νότια, τ κρεμαστό τραπεζιού, θ LED + κρεμαστά κομοδίνων
+GROUP_TAGS = [("σ1", 4.90, 6.55), ("β", 8.47, 5.65), ("τ", 7.72, 7.25), ("σ2", 4.30, 8.45), ("ε", 12.405, 8.88), ("ζ", 2.65, 1.20), ("η", 4.45, 3.58), ("θ", 4.38, 0.36),
+              ("κ", 7.50, 2.45), ("μ", 6.05, 1.25), ("ν", 2.05, 4.42), ("μ2", 5.40, 3.06), ("ν2", 2.86, 4.78), ("ε2", 12.75, 8.22), ("ξ1", 3.40, 10.62), ("ξ2", -0.42, 0.70), ("ξ3", 11.15, 2.42),
+              ("ΚΧ", 10.42, 6.45)]
 
 
 # R22: ετικέτες ΜΟΝΟ για τις μεγεθύνσεις 1:25 (θέση σε m από το σημείο, χωρίς την κλιμάκωση labk) – εκεί όπου πρίζα και διακόπτης είναι στο ίδιο σημείο
@@ -358,9 +379,11 @@ def _leg():
     L["e_spot44"] = ("Χωνευτό spot IP44 (λουτρά)", lambda v: D.spot(v, 0.21, 0, "s44"))
     L["e_extc"] = ("ΕΚ κυλινδρικό φωτιστικό ΟΡΟΦΗΣ εξώστη, επίτοιχο IP65, σε ζεύγη ανά 0,45 στη μέση του βάθους – όπως τα προοπτικά", lambda v: D.spot(v, 0.21, 0, "s65"))
     L["e_spot65"] = ("Χωνευτό spot IP65 (πάνω από το ντους)", lambda v: D.spot(v, 0.21, 0, "s65"))
-    L["e_pend"] = ("Κρεμαστό τραπεζαρίας (παροχή οροφής)", lambda v: D.pendant(v, 0.21, 0, r=0.085))
+    L["e_pend"] = ("ΚΡ παροχή ΚΡΕΜΑΣΤΟΥ (κουτί οροφής + ενίσχυση): ΚΡ-Τ γραμμικό πάνω από το τραπέζι · ΚΡ1 / ΚΡ2 στα κομοδίνα του Υπν.1", lambda v: D.pendant(v, 0.21, 0, r=0.085))
+    L["e_spot2"] = ("ΔΣ ΔΙΠΛΟ χωνευτό spot: ένα σώμα, 2 κεφαλές 36° ρυθμιζόμενες (2 × 9 W)", lambda v: D.spot(v, 0.21, 0, "t"))
+    L["e_stairl"] = ("ΚΛ φωτιστικά κλιμακοστασίου (κοινόχρηστος πίνακας): ΚΛ1–ΚΛ3 χωνευτά στον ψευδοδοκό καλωδίων · ΚΛ4 απλίκα +2,10", lambda v: D.spot(v, 0.21, 0, col=STAIRC))
     L["e_track"] = ("Ράγα φωτισμού Ρ1 μαγνητική 48 V, χωνευτή, 2,40 m – πάνω από τον καναπέ", lambda v: D.track(v, (0.03, 0), (0.40, 0), heads=3))
-    L["e_led"] = ("Γραμμικό LED: κεφαλάρι Υπν.1 · κάτω από τα ντουλάπια κουζίνας (τα μόνα κρυφά)", lambda v: D.led_line(v, (0.03, 0), (0.40, 0)))
+    L["e_led"] = ("Γραμμικό LED: κεφαλάρι Υπν.1 · κάτω από τα ντουλάπια κουζίνας · σκοτία λουτρού", lambda v: D.led_line(v, (0.03, 0), (0.40, 0)))
     L["e_ap"] = ("Απλίκα ανάγνωσης κομοδίνου, +1,15", lambda v: D.wall_light(v, 0.21, 0.06, "N"))
     L["e_mir"] = ("Παροχή καθρέπτη με φως, +1,90", lambda v: D.wall_light(v, 0.21, 0.06, "N", kind="mir"))
     L["e_ext"] = ("ΕΤ χαμηλό φωτιστικό τοίχου IP65, +0,55, έξω από τον τοίχο της TV (όπως το προοπτικό)", lambda v: D.wall_light(v, 0.21, 0.06, "N", kind="ext"))

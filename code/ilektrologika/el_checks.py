@@ -554,6 +554,8 @@ def circuit_lengths():
         x, y, g = q[2], q[3], q[4]
         if g in spot_c:
             dev.setdefault(spot_c[g], []).append((x, y, CEIL, "K" if g == "ε" else ("S" if g in ("β", "σ1", "σ2", "τ") else "N")))
+    for q in M.PENDANTS:                                  # R23: παροχές κρεμαστών (τραπέζι · κομοδίνα Υπν.1)
+        dev.setdefault(M.GROUPS[q[3]]["c"], []).append((q[1], q[2], CEIL, "S" if q[3] == "τ" else "N"))
     for s in M.SWITCHES:
         opt = s[7] if len(s) > 7 else {}
         for kind, g in s[4]:
