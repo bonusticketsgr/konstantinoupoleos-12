@@ -586,7 +586,7 @@ def plan_paths(zoom=True):
     Το el_audit ελέγχει ότι κάθε γραμμή εδώ είναι ελεγμένη διαδρομή, ότι ξεκινά από τον πίνακα / το shaft / άλλη γραμμή και ότι δεν οδηγεί σε σημείο που δεν σχεδιάζεται."""
     B = RT.build(); out = []
     for t in B["trunks"]:
-        if t["id"] == "ΣΥ" and not M.SHOW_HVAC:
+        if t["id"] in ("ΣΥ", "ΨΥ") and not M.SHOW_HVAC:          # σωλήνες του κλιματιστικού (αποχέτευση · ψυκτικά) – δικό τους τεύχος
             continue
         out.append(dict(id=t["id"], sys="feed" if t["kind"] == "feed" else ("weak" if t["kind"] == "weak" else "pwr"), role="trunk", pts=t["pts"]))
     for f in M.FEEDS:

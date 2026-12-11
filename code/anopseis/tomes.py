@@ -508,9 +508,9 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
         kind = "στήλες κουζίνας" if nm.startswith("στήλ") else ("ψυγείο (στήλη)" if nm.startswith("ψυγείο") else "ντουλάπα")
         if (b - a) * k > 34:
             sv.text((a + b) / 2, 1.15, kind, size=4.6, color=(0.42, 0.42, 0.47))
-            sv.text((a + b) / 2, 1.02, "έως την οροφή", size=4.2, color=(0.42, 0.42, 0.47))
+            sv.text((a + b) / 2, 1.02, "ως την ψευδοροφή" if not all(z.get("exposed") for z in A.ZONES) else "έως την οροφή", size=4.2, color=(0.42, 0.42, 0.47))
         else:
-            sv.text((a + b) / 2, 1.10, "%s έως την οροφή" % kind, size=4.2, color=(0.42, 0.42, 0.47), rot=90)
+            sv.text((a + b) / 2, 1.10, "%s ως την ψευδοροφή" % kind if not all(z.get("exposed") for z in A.ZONES) else "%s έως την οροφή" % kind, size=4.2, color=(0.42, 0.42, 0.47), rot=90)
     # ---------------- ψευδοροφή
     TH = 0.0125
     for i, cl in enumerate(ceils):
@@ -573,8 +573,15 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
         a, b = b_["u"]; m = (a + b) / 2
         zt = cut.slab_top(m)
         if (b - a) * k >= 20:
-            sv.text(m, (b_["soffit"] + zt) / 2 + 0.045, b_["name"], size=4.6, font="Inter-SemiBold", color=DARK, bg=True)
-            sv.text(m, (b_["soffit"] + zt) / 2 - 0.06, b_["sec"], size=4.2, color=DARK, bg=True)
+            # R31 (Γιάννης 11/12/2026: «γενικά δείχνε και ύψη των δοκών»): όνομα · πλάτος/ύψος · κάτω παρειά από το τελικό δάπεδο
+            mid = (b_["soffit"] + zt) / 2
+            if (zt - b_["soffit"]) * k >= 27:
+                sv.text(m, mid + 0.095, b_["name"], size=4.6, font="Inter-SemiBold", color=DARK, bg=True)
+                sv.text(m, mid + 0.005, b_["sec"], size=4.2, color=DARK, bg=True)
+                sv.text(m, mid - 0.085, "κ.π. " + fmt(b_["soffit"]), size=3.7 if (b - a) * k < 30 else 4.0, color=DARK, font="Inter-Medium", bg=True)
+            else:
+                sv.text(m, mid + 0.045, b_["name"], size=4.6, font="Inter-SemiBold", color=DARK, bg=True)
+                sv.text(m, mid - 0.06, "%s · κ.π. %s" % (b_["sec"], fmt(b_["soffit"])) if (b - a) * k >= 60 else b_["sec"], size=4.2, color=DARK, bg=True)
         else:
             sv.text(m, (b_["soffit"] + zt) / 2, "%s %s" % (b_["name"], b_["sec"]), size=4.0, font="Inter-SemiBold", color=DARK, bg=True, rot=90)
     # πλάκες
@@ -844,6 +851,9 @@ def _legend(c, x, y, mode, A, w=150):
             c.setStrokeColorRGB(*col); c.setLineWidth(lw); c.setDash(dash or []); c.line(X - 7, Y, X + 7, Y); c.setDash([]); c.setLineWidth(0.5)
         return f
     row(sw(CONC, DARK, CONC_H), "σκυρόδεμα σε τομή: πλάκα · δοκός · κολόνα / τοιχείο")
+    if getattr(A, "BEAMS", None):
+        row(lambda X, Y: (c.setFont("Inter-SemiBold", 4.4), c.setFillColorRGB(*DARK), c.drawCentredString(X, Y - 1.5, "Δ 30/50")),
+            "δοκός: όνομα · πλάτος / ΥΨΟΣ σε cm (το ύψος μαζί με την πλάκα) · κ.π. = κάτω παρειά της από το τελικό δάπεδο")
     row(sw(FILL_C, DARK, (0.80, 0.77, 0.70)), "γέμισμα δαπέδου %s cm – ±0,00 = τελικό δάπεδο" % cm(getattr(A, "FILL", 0.12)))
     if mode == "ceil" and all(z.get("exposed") for z in A.ZONES):
         row(lambda X, Y: (c.setFillColorRGB(*DARK), c.setFont("Inter-Bold", 5.6), c.drawCentredString(X, Y - 2, "▲")),

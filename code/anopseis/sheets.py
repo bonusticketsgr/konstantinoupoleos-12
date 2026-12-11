@@ -610,6 +610,44 @@ def _zname(z):
     return z.get("sec_name") or z["room"].split(" (")[0]
 
 
+def beam_outlines(v, c):
+    """R31 (Γιάννης 11/12/2026: «γενικά δείχνε και ύψη των δοκών»): περίγραμμα κάθε δοκού, διακεκομμένο."""
+    c.setDash([5, 2])
+    for name, sec, x0, y0, x1, y1 in getattr(A, "BEAMS", []):
+        v.rect(x0, y0, x1, y1, stroke=BEAM, lw=0.55)
+    c.setDash([])
+
+
+def beam_labels(v, size=4.6):
+    """Ετικέτα κάθε δοκού: όνομα · πλάτος/ύψος · κ.π. (κάτω παρειά από το τελικό δάπεδο) – κατά μήκος της δοκού, στην πρώτη ελεύθερη θέση
+    (πάνω στη δοκό· αν δεν χωρά, δίπλα της). Επιστρέφει τις δοκούς που δεν βρήκαν θέση."""
+    missed = []
+    for name, sec, x0, y0, x1, y1 in getattr(A, "BEAMS", []):
+        lab = "%s %s · κ.π. %s" % (name, sec, lfmt(A.beam_soffit(sec)))
+        vert = (y1 - y0) > (x1 - x0)
+        L = (y1 - y0) if vert else (x1 - x0)
+        tw = v.text_w(lab, size, "Inter-Medium")
+        rot = 90 if vert else 0
+        done = False
+        for off in (0.0, 0.24, -0.24):                      # πάνω στη δοκό · δίπλα της
+            for f in (0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.10, 0.90):
+                if L < tw + 0.10 and f != 0.5:
+                    continue
+                if vert:
+                    px, py = (x0 + x1) / 2 + off, y0 + f * L
+                else:
+                    px, py = x0 + f * L, (y0 + y1) / 2 + off
+                if v.free(v.text_rect(px, py, lab, size, "Inter-Medium", rot=rot), 0.012):
+                    v.text(px, py, lab, size=size, rot=rot, color=BEAM, font="Inter-Medium", bg=True)
+                    done = True
+                    break
+            if done:
+                break
+        if not done:
+            missed.append(name)
+    return missed
+
+
 def sheet_levels(c, no="ΑΝ-01"):
     v = view(c)
     clip_on(c)
@@ -641,6 +679,7 @@ def sheet_levels(c, no="ΑΝ-01"):
         v.line(x0, y0, x1, y1, color=GB, lw=1.6)
     plan_bare(v)
     roof_hatch(v)
+    beam_outlines(v, c)
     slope_lines(v, labels=True)
     # ντουλάπες έως την οροφή ΧΩΡΙΣ ψευδοροφή από πάνω (λευκές περιοχές μέσα στα δωμάτια)
     for name, r in A.TALL:
@@ -709,6 +748,9 @@ def sheet_levels(c, no="ΑΝ-01"):
     texts(v, [t for t in getattr(A, "TEXTS_LEVELS", getattr(A, "TEXTS_AN01", [])) if not any(k in t[2] for k in skip)])
     dims(v, getattr(A, "DIMS_LEVELS", getattr(A, "DIMS_AN01", [])))
     tomes.mark_sections(v, an_sections(), only_ends=True)
+    _miss = beam_labels(v)
+    if _miss:
+        print("  ! φύλλο σταθμών %s: δοκοί χωρίς ετικέτα: %s" % (no, ", ".join(_miss)))
     clip_off(c)
     # ---- υπόμνημα
     items = []
@@ -745,9 +787,17 @@ def sheet_levels(c, no="ΑΝ-01"):
     if any(z.get("exposed") for z in A.ZONES):
         items.append((_sw((1, 1, 1), (0.6, 0.6, 0.6)), "ΧΩΡΙΣ γυψοσανίδα – εμφανής πλάκα (στάθμη κάτω παρειάς πλάκας)"))
     else:
-        items.append((_sw((1, 1, 1), (0.6, 0.6, 0.6)), "λευκό = ΧΩΡΙΣ ψευδοροφή (ντουλάπες έως την οροφή · κενό σκάλας · φρεάτιο · εξώστες)"))
+        _unc = [n_ for n_, r_ in A.TALL if n_.startswith(("ντουλάπα", "πλυντήριο")) and not any(
+            q[0] - 0.02 <= (r_[0] + r_[2]) / 2 <= q[2] + 0.02 and q[1] - 0.02 <= (r_[1] + r_[3]) / 2 <= q[3] + 0.02 for z in A.ZONES for q in z["rects"])]
+        items.append((_sw((1, 1, 1), (0.6, 0.6, 0.6)), "λευκό = ΧΩΡΙΣ ψευδοροφή (%sκενό σκάλας · φρεάτιο · εξώστες)" % ("ντουλάπες έως την οροφή · " if _unc else "")))
+        if not _unc and any(n_.startswith("ντουλάπα") for n_, r_ in A.TALL):
+            items.append((lambda c_, x, y: None, "η ψευδοροφή συνεχίζει και ΠΑΝΩ ΑΠΟ ΤΙΣ ΝΤΟΥΛΑΠΕΣ, ως τον τοίχο πίσω τους – οι ντουλάπες φτάνουν ως τη γυψοσανίδα"))
     if any(not cu.get("rail") for cu in A.CURTAINS):
         items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
+    if getattr(A, "BEAMS", None):
+        def _bm(c_, x, y):
+            c_.setStrokeColorRGB(*BEAM); c_.setLineWidth(0.55); c_.setDash([5, 2]); c_.rect(x - 7, y - 3, 14, 6, stroke=1, fill=0); c_.setDash([]); c_.setLineWidth(0.5)
+        items.append((_bm, "δοκός: όνομα · πλάτος / ΥΨΟΣ σε cm (το ύψος μαζί με την πλάκα) · κ.π. = κάτω παρειά της από το τελικό δάπεδο"))
     def _tag(c_, x, y):
         c_.setFillColorRGB(*DARK); p_ = c_.beginPath(); p_.moveTo(x - 3, y + 2.5); p_.lineTo(x + 3, y + 2.5); p_.lineTo(x, y - 2.5); p_.close(); c_.drawPath(p_, stroke=0, fill=1)
     if all(z.get("exposed") for z in A.ZONES):

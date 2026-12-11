@@ -356,6 +356,23 @@ def run():
             under = [b[0] for b in A.BEAMS if box(*b[2:]).buffer(-0.002).contains(p)]
             if under: probs.append("κάτω από " + ", ".join(under))
             else: info.append("δίπλα στη δοκό, όχι κάτω της")
+        if dp.get("lining"):        # R31 (11/12/2026): μέσα στο ΚΕΝΟ επένδυσης γυψοσανίδας σε σκελετό (Τ3 / Τ3Μ) – πίσω από τα φύλλα, ΜΠΡΟΣΤΑ από το σκυρόδεμα / το τούβλο:
+                                    # κενό = πάχος της επένδυσης όπως είναι σχεδιασμένη − φύλλα· όχι κάτω από δοκό (η επένδυση περνά μπροστά από την κολόνα ως την πλάκα)
+            lin = [w_ for w_ in W.WALLS if w_["type"] == dp["lining"] and Polygon(w_["pts"]).buffer(1e-6).contains(p)]
+            if not lin:
+                probs.append("εκτός επένδυσης %s" % dp["lining"].replace("T", "Τ").replace("M", "Μ"))
+            else:
+                bx = Polygon(lin[0]["pts"]).bounds
+                thick = min(bx[2] - bx[0], bx[3] - bx[1])
+                cav = thick - 0.0125 * W.TYPES[dp["lining"]]["layers"].count("gyp")
+                info.append("μέσα στο κενό της επένδυσης %s" % lin[0]["id"].replace("T", "Τ").replace("M", "Μ"))
+                if dp.get("od"):
+                    if dp["od"] > cav + 1e-9: probs.append("ο σωλήνας δεν χωρά στο κενό %d mm" % round(cav * 1000))
+                    info.append("κενό %s mm ≥ Ø %d" % (("%.1f" % (cav * 1000)).replace(".", ","), round(dp["od"] * 1000)))
+            if conc.buffer(-0.002).contains(p): probs.append("σε σκυρόδεμα")
+            under = [b[0] for b in A.BEAMS if box(*b[2:]).buffer(-0.002).contains(p)]
+            if under: probs.append("κάτω από " + ", ".join(under))
+            else: info.append("μπροστά από την κολόνα, όχι κάτω από δοκό")
         if dp.get("wall"):
             if not WALLS_ONLY.buffer(1e-6).contains(p): probs.append("εκτός τοιχοποιίας")
             if conc.buffer(-0.002).contains(p): probs.append("σε σκυρόδεμα")

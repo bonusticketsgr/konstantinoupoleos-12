@@ -70,6 +70,8 @@ def cands(A):
     for s in A.SPOTS: pt(s[2], s[3], s[0])
     for h in getattr(A, "BEAM_HOLES", []):        # R26: χιτώνιο ΟΠ2 στη Δ3.1 – οι ακμές του (οι βοηθητικές γραμμές της διάστασης φτάνουν ως τη δοκό)
         out.extend([("x", h["x"], 4.40, 5.15, h["id"])])
+    for dp in getattr(A, "DROPS", []):            # R31: κατακόρυφο κατέβασμα σωλήνα (π.χ. Χ4 της αποχέτευσης ΚΜ1 στην επένδυση της Κ8) – η διάσταση του άξονά του μετριέται λίγο πριν από τον τοίχο
+        out.extend([("x", dp["at"][0], dp["at"][1] - 0.30, dp["at"][1], dp["id"]), ("y", dp["at"][1], dp["at"][0] - 0.30, dp["at"][0] + 0.30, dp["id"])])
     for p in A.PENDANTS: pt(p[1], p[2], p[0])
     for d in A.DETECTORS: pt(d[2], d[3], d[0])
     for l in A.LED: pt(*l[1], l[0]); pt(*l[2], l[0])
