@@ -1247,7 +1247,7 @@ for ctx, (M, A, nm_) in ACM.items():
                 hole = next((h_ for h_ in getattr(A, "BEAM_HOLES", []) if h_["beam"] == bn and
                              all(abs(q[0] - h_["x"]) <= h_["d"] / 2 - 0.01 for q in r[4] if by0 - 1e-9 <= q[1] <= by1 + 1e-9)), None)
                 if hole:                           # R29: ΜΕΣΑ από τη δοκό σε χιτώνιο (ηλεκτρολογικά R15) – όχι κάτω της
-                    t_b.append("ΜΕΣΑ ΑΠΟ ΤΗ %s στο χιτώνιο %s Ø%d (εκκρεμεί έγκριση στατικού)" % (bn, hole["id"], round(hole["d"] * 1000))); continue
+                    t_b.append("ΜΕΣΑ ΑΠΟ ΤΗ %s στο χιτώνιο %s Ø%d (%s)" % (bn, hole["id"], round(hole["d"] * 1000), "εγκεκριμένο από τον στατικό" if getattr(A, "HOLES_APPROVED", False) else "εκκρεμεί έγκριση στατικού")); continue
                 t_b.append("ΚΑΤΩ ΑΠΟ ΤΗ %s" % bn)
                 bad.append("διέλευση κάτω από τη δοκό %s – δεν επιτρέπεται (ιδιοκτήτης 18/11/2026)" % bn)
             if pump:                               # R29: αντλία – ανεβάζει κολλητά στην πλάκα, από εκεί η κλίση ως το κατέβασμα

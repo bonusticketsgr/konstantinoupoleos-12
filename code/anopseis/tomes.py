@@ -29,6 +29,11 @@ VOID_F = (0.985, 0.975, 0.95)        # κενό ψευδοροφής
 WIN_C = (0.25, 0.40, 0.70)
 UNIT_C = (0.05, 0.36, 0.66)
 BRICK_T = ("T1", "T4", "T4A", "T5", "T10")
+GYP_T = ("T2", "T2N", "T2A", "T6", "T6A", "T6B", "T7", "T7A", "T8", "T3", "T3M")   # τοίχοι / επενδύσεις με φύλλο γυψοσανίδας στην παρειά τους
+TB = 0.0125                          # πάχος φύλλου γυψοσανίδας
+FLUSH_TOL = 0.015                    # «περασιά»: παρειά τοίχου ως 1,5 cm από την παρειά της δοκού
+OVER_C = (0.05, 0.15, 0.50)          # φύλλο γυψοσανίδας του τοίχου που περνά ΜΠΡΟΣΤΑ από τη δοκό (Γιάννης 11/12/2026)
+SHOW_UNITS = False                   # 11/12/2026 («από τις ανόψεις βγάλε φωτισμό και κλιματισμό»): οι μονάδες κλιματισμού δεν σχεδιάζονται στις τομές
 SLAB_FLOOR_SHOW = 0.12               # πόσο από την πλάκα του δαπέδου φαίνεται κάτω από το γέμισμα (με γραμμή θραύσης)
 ABOVE = 0.02                         # περιθώριο πάνω από την άνω στάθμη της πλάκας
 SCALES = (25, 30, 35, 40, 50)
@@ -267,6 +272,26 @@ class Cut:
 
     def is_solid(self, u):
         return any(a - 1e-3 <= u <= b + 1e-3 for a, b in self.solids)
+
+    def flush(self, a, b):
+        """Παρειές του τοίχου (a, b) που είναι ΠΕΡΑΣΙΑ με πλαϊνή παρειά δοκού από πάνω του: [(u παρειάς δοκού, −1 | +1 προς τα έξω, δοκός)].
+        Κανόνας (Γιάννης 11/12/2026): εκεί το εξωτερικό φύλλο γυψοσανίδας του τοίχου περνά ΜΠΡΟΣΤΑ από τη δοκό, ως την πλάκα."""
+        out = []
+        for bm in self.beams:
+            p, q = bm["u"]
+            if min(b, q) - max(a, p) < 0.02:
+                continue
+            for face, d, wf in ((p, -1, a), (q, +1, b)):
+                if abs(wf - face) > FLUSH_TOL:
+                    continue
+                if not (self.span[0] + 0.03 < face < self.span[1] - 0.03):
+                    continue
+                if self.soffit(face + d * 0.03) < bm["soffit"] + 0.03:          # δίπλα άλλη δοκός / χαμηλότερο στοιχείο: δεν υπάρχει ελεύθερη παρειά δοκού
+                    continue
+                if any(c0 - 1e-3 <= face + d * 0.03 <= c1 + 1e-3 for c0, c1 in self.cols):
+                    continue
+                out.append((face, d, bm))
+        return out
 
     def bays(self):
         """Ελεύθερα διαστήματα ανάμεσα σε τοίχους / κολόνες."""
@@ -520,8 +545,19 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
                 st = cut.soffit(uu)
                 if st - L > 0.02 and u0 + 0.02 < end < u1 - 0.02:
                     sv.line(end, L, end, st, color=col, lw=1.1 if not wall_mode else 0.7)
-    # ---------------- μονάδες κλιματισμού (μόνο στις ανόψεις)
-    if not wall_mode:
+    # ---------------- φύλλο γυψοσανίδας του τοίχου ΜΠΡΟΣΤΑ από τη δοκό (τοίχος / επένδυση περασιά με δοκό): από το δάπεδο ως την πλάκα
+    cut.over = []
+    for w in cut.walls:
+        if w["type"] not in GYP_T:
+            continue
+        for face, d, bm in cut.flush(*w["u"]):
+            ua, ub = (face - TB, face) if d < 0 else (face, face + TB)
+            zt = cut.slab_bot(face + d * 0.03)
+            sv.rect(ua, 0.0, ub, zt, fill=OVER_C)
+            sv.line((ua + ub) / 2, 0.0, (ua + ub) / 2, zt, color=OVER_C, lw=0.5)
+            cut.over.append(dict(u=face, d=d, wall=w["id"], beam=bm["name"], z0=bm["soffit"], z1=zt))
+    # ---------------- μονάδες κλιματισμού (μόνο στις ανόψεις – SHOW_UNITS)
+    if not wall_mode and SHOW_UNITS:
         for un in cut.units:
             a, b = un["u"]
             if un["kind"] == "duct":
@@ -818,7 +854,8 @@ def _legend(c, x, y, mode, A, w=150):
         if any("ΛΟΥΤΡΟ" in z.get("room", "") or "WC" in z.get("room", "") for z in A.ZONES if not z.get("exposed")):
             row(ln(BOARD_W), "ανθυγρή γυψοσανίδα (λουτρά / WC)")
         row(sw(VOID_F, (0.70, 0.62, 0.50)), "κενό ψευδοροφής («κενό» = από την πλάκα ως τη γυψοσανίδα)")
-        row(sw((0.86, 0.92, 0.98), UNIT_C), "εσωτερική μονάδα κλιματισμού μέσα στο κενό / στον τοίχο")
+        if SHOW_UNITS:
+            row(sw((0.86, 0.92, 0.98), UNIT_C), "εσωτερική μονάδα κλιματισμού μέσα στο κενό / στον τοίχο")
         row(sw(_pale((0.72, 0.80, 0.90)), DARK), "τοίχοι σε τομή (αχνά) – κωδικοί όπως στο τεύχος τοιχοποιιών")
     else:
         used = []
@@ -833,9 +870,171 @@ def _legend(c, x, y, mode, A, w=150):
             row(ln((0.55, 0.50, 0.42), 0.7), "ψευδοροφή γυψοσανίδας (στάθμη από το τελικό δάπεδο – βλ. τεύχος ανόψεων)")
         row(lambda X, Y: (c.setFont("Inter-SemiBold", 4.6), c.setFillColorRGB(*DARK), c.drawCentredString(X, Y - 1.5, "Τ · 2,92")),
             "κωδικός τοίχου · ύψος τοίχου από την πλάκα του δαπέδου ως την κάτω παρειά πλάκας / δοκού")
+    if getattr(A, "BEAMS", None) and (mode != "ceil" or not all(z.get("exposed") for z in A.ZONES)):
+        row(sw(OVER_C, OVER_C), "φύλλο γυψοσανίδας του τοίχου που περνά ΜΠΡΟΣΤΑ από τη δοκό, ως την πλάκα (τοίχος / επένδυση περασιά με δοκό)")
     row(sw((0.93, 0.96, 1.0), WIN_C), "κούφωμα αλουμινίου πάνω στη γραμμή της τομής")
     row(ln(GREY, 0.4, [6, 2, 1.5, 2]), "γραμμή θραύσης – η πλάκα του δαπέδου συνεχίζει")
     return yy
+
+
+# ------------------------------------------------------------------ λεπτομέρεια: φύλλο γυψοσανίδας μπροστά από τη δοκό
+def _inside(poly, x, y):
+    n, ins = len(poly), False
+    for i in range(n):
+        (xa, ya), (xb, yb) = poly[i][:2], poly[(i + 1) % n][:2]
+        if (ya > y) != (yb > y) and x < xa + (y - ya) * (xb - xa) / (yb - ya):
+            ins = not ins
+    return ins
+
+
+def flush_faces(A):
+    """Παρειές τοίχων / επενδύσεων γυψοσανίδας που είναι ΠΕΡΑΣΙΑ με πλαϊνή παρειά δοκού (σε κάτοψη) – για τη σήμανση στις κατόψεις τοιχοποιιών.
+    Επιστρέφει [dict(wall, type, beam, seg=((x0, y0), (x1, y1)) πάνω στην παρειά του τοίχου, out=(dx, dy) προς τα έξω)]."""
+    W = A.W
+    out = []
+    for w in W.WALLS:
+        if w["type"] not in GYP_T:
+            continue
+        xs = [q[0] for q in w["pts"]]; ys = [q[1] for q in w["pts"]]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        if len(w["pts"]) != 4:
+            continue
+        for name, sec, bx0, by0, bx1, by1 in getattr(A, "BEAMS", []):
+            ox = min(x1, bx1) - max(x0, bx0); oy = min(y1, by1) - max(y0, by0)
+            if ox < 0.02 or oy < 0.02:
+                continue
+            if (bx1 - bx0) >= (by1 - by0):                       # δοκός Α–Δ: παρειές Β / Ν
+                if ox < 0.10:
+                    continue
+                a, b = max(x0, bx0), min(x1, bx1)
+                if abs(y0 - by0) <= FLUSH_TOL:
+                    out.append(dict(wall=w["id"], type=w["type"], beam=name, seg=((a, y0), (b, y0)), out=(0, -1)))
+                if abs(y1 - by1) <= FLUSH_TOL:
+                    out.append(dict(wall=w["id"], type=w["type"], beam=name, seg=((a, y1), (b, y1)), out=(0, 1)))
+            else:                                                # δοκός Β–Ν: παρειές Δ / Α
+                if oy < 0.10:
+                    continue
+                a, b = max(y0, by0), min(y1, by1)
+                if abs(x0 - bx0) <= FLUSH_TOL:
+                    out.append(dict(wall=w["id"], type=w["type"], beam=name, seg=((x0, a), (x0, b)), out=(-1, 0)))
+                if abs(x1 - bx1) <= FLUSH_TOL:
+                    out.append(dict(wall=w["id"], type=w["type"], beam=name, seg=((x1, a), (x1, b)), out=(1, 0)))
+    # παρειά προς το ΕΞΩΤΕΡΙΚΟ του κτηρίου (θερμοπρόσοψη) δεν μετρά
+    keep = []
+    for f in out:
+        (xa, ya), (xb, yb) = f["seg"]
+        mx, my = (xa + xb) / 2 + f["out"][0] * 0.03, (ya + yb) / 2 + f["out"][1] * 0.03
+        inside_etics = any(_inside(poly, mx, my) for polys in (W.ETICS, getattr(W, "ETICS5", [])) for poly in polys)
+        if not inside_etics:
+            keep.append(f)
+    return keep
+
+
+def mark_flush(v, A, inset=0.016, lw=1.5, step=3.4):
+    """Κουκκίδες κατά μήκος της παρειάς (μέσα στο σώμα του τοίχου) όπου το φύλλο γυψοσανίδας περνά μπροστά από τη δοκό."""
+    c = v.c
+    c.saveState(); c.setLineCap(1)
+    for f in flush_faces(A):
+        (xa, ya), (xb, yb) = f["seg"]
+        dx, dy = -f["out"][0] * inset, -f["out"][1] * inset
+        v.line(xa + dx, ya + dy, xb + dx, yb + dy, color=OVER_C, lw=lw, dash=[0.01, step])
+    c.restoreState()
+
+
+def flush_key(c, x, y):
+    """Δείγμα υπομνήματος για τη σήμανση mark_flush (κέντρο στο x, y)."""
+    c.saveState(); c.setLineCap(1); c.setStrokeColorRGB(*OVER_C); c.setLineWidth(1.5); c.setDash([0.01, 3.4]); c.line(x - 6, y, x + 7, y); c.restoreState()
+
+
+DETAIL_H = 232                       # ύψος της λεπτομέρειας σε pt (τίτλος + σχέδιο 1:10 + 3 γραμμές)
+
+
+def detail_over_beam(c, x, ytop, w=150):
+    """Δύο μικρές λεπτομέρειες 1:10 (Α χώρισμα γυψοσανίδας · Β επένδυση πάνω σε τούβλο) – το εξωτερικό φύλλο περνά μπροστά από τη δοκό.
+    Επιστρέφει το y του κάτω άκρου."""
+    k = 72 / 25.4 * 1000 / 10.0
+    c.setFont("Inter-SemiBold", 6.4); c.setFillColorRGB(*DARK); c.drawString(x, ytop - 6, "ΛΕΠΤΟΜΕΡΕΙΑ 1:10")
+    c.setFont("Inter", 5.2); c.drawString(x, ytop - 14, "τοίχος περασιά με δοκό – το φύλλο περνά μπροστά")
+    WALL_H, BEAM_D, SLAB = 0.16, 0.30, 0.10          # ύψος τοίχου που φαίνεται · δοκός κάτω από την πλάκα · πλάκα (όσο φαίνεται – γραμμή θραύσης επάνω)
+    zt = BEAM_D + SLAB
+    y0 = ytop - 24 - zt * k                           # σελίδα-y του z = 0 (κάτω παρειά δοκού)
+    GYP = (0.80, 0.87, 0.95); STUD = (0.93, 0.93, 0.95); BRK = (0.86, 0.55, 0.40)
+
+    def one(xf, kind):
+        """xf = σελίδα-x της παρειάς της δοκού (u = 0)· ο χώρος είναι αριστερά (u < 0)."""
+        P = lambda u, z: (xf + u * k, y0 + z * k)
+
+        def box(u0, z0, u1, z1, fill, stroke=DARK, lw=0.4, hatch=None):
+            X0, Y0 = P(u0, z0); X1, Y1 = P(u1, z1)
+            c.setFillColorRGB(*fill); c.setStrokeColorRGB(*stroke); c.setLineWidth(lw); c.rect(X0, Y0, X1 - X0, Y1 - Y0, stroke=1 if lw else 0, fill=1)
+            if hatch:
+                c.saveState(); pth = c.beginPath(); pth.rect(X0, Y0, X1 - X0, Y1 - Y0); c.clipPath(pth, stroke=0, fill=0)
+                c.setStrokeColorRGB(*hatch); c.setLineWidth(0.25)
+                n = int((X1 - X0 + Y1 - Y0) / 3.2) + 2
+                for i in range(-n, n):
+                    c.line(X0 + i * 3.2, Y0, X0 + i * 3.2 + (Y1 - Y0), Y1)
+                c.restoreState()
+        ub = 0.135 if kind == "A" else 0.115            # πόσο από τη δοκό φαίνεται (γραμμή θραύσης δεξιά)
+        us = -0.065                                    # πλάκα προς τον χώρο
+        # σκυρόδεμα: πλάκα + δοκός (ένα σώμα)
+        pts = [P(us, BEAM_D), P(0, BEAM_D), P(0, 0), P(ub, 0), P(ub, zt), P(us, zt)]
+        c.setFillColorRGB(*CONC); pth = c.beginPath(); pth.moveTo(*pts[0])
+        for q in pts[1:]:
+            pth.lineTo(*q)
+        pth.close(); c.drawPath(pth, stroke=0, fill=1)
+        c.saveState(); c.clipPath(pth, stroke=0, fill=0); c.setStrokeColorRGB(*CONC_H); c.setLineWidth(0.25)
+        X0, Y0 = P(us, 0); X1, Y1 = P(ub, zt)
+        for i in range(-60, 60):
+            c.line(X0 + i * 3.4, Y0, X0 + i * 3.4 + (Y1 - Y0), Y1)
+        c.restoreState()
+        c.setStrokeColorRGB(*DARK); c.setLineWidth(0.8)
+        for (a_, b_) in ((pts[0], pts[1]), (pts[1], pts[2]), (pts[2], pts[3])):
+            c.line(a_[0], a_[1], b_[0], b_[1])
+        c.setLineWidth(0.35); c.setDash([5, 1.6, 1.2, 1.6]); c.setStrokeColorRGB(*GREY)
+        c.line(*P(ub, -WALL_H - 0.02), *P(ub, zt + 0.02)); c.line(*P(us, BEAM_D - 0.02), *P(us, zt + 0.02)); c.line(*P(us - 0.01, zt), *P(ub + 0.01, zt)); c.setDash([])
+        if kind == "A":                                 # χώρισμα 10 cm: 2 φύλλα · CW 50 · 2 φύλλα
+            box(TB, -WALL_H, TB + 0.05, 0, STUD, GREY, 0.3)                       # σκελετός CW 50
+            box(TB, -0.035, TB + 0.05, 0, (0.70, 0.70, 0.74), DARK, 0.3)          # οδηγός UW κάτω από τη δοκό
+            box(0, -WALL_H, TB, 0, GYP)                                           # εσωτερικό φύλλο: σταματά κάτω από τη δοκό
+            box(TB + 0.05, -WALL_H, 2 * TB + 0.05, 0, GYP); box(2 * TB + 0.05, -WALL_H, 3 * TB + 0.05, 0, GYP)
+        else:                                           # επένδυση: τούβλο 25 κάτω από δοκό 30 · CW 30 · 2 φύλλα
+            box(0.05, -WALL_H, ub, 0, BRK, DARK, 0.4, (0.60, 0.32, 0.22))
+            box(TB, -WALL_H, TB + 0.03, 0, STUD, GREY, 0.3)
+            box(TB, -0.035, TB + 0.03, 0, (0.70, 0.70, 0.74), DARK, 0.3)
+            box(0, -WALL_H, TB, 0, GYP)
+        box(-TB, -WALL_H, 0, BEAM_D, OVER_C, OVER_C, 0.3)                          # εξωτερικό φύλλο: ως την πλάκα
+        # γραμμή θραύσης κάτω
+        c.setStrokeColorRGB(*GREY); c.setLineWidth(0.35); c.setDash([5, 1.6, 1.2, 1.6]); c.line(*P(us, -WALL_H), *P(ub, -WALL_H)); c.setDash([])
+        # ενδείξεις
+        c.setFillColorRGB(*DARK); c.setFont("Inter-SemiBold", 4.6)
+        X, Y = P(ub / 2 + 0.01, BEAM_D / 2); c.drawCentredString(X, Y - 1.5, "δοκός")
+        X, Y = P((us + ub) / 2, BEAM_D + SLAB / 2); c.drawCentredString(X, Y - 1.5, "πλάκα")
+        c.setFont("Inter-Bold", 5.6); c.setFillColorRGB(*SEC_C)
+        X, Y = P(us, zt); c.drawString(X, Y + 3, "Α" if kind == "A" else "Β")
+        c.setFont("Inter", 4.6); c.setFillColorRGB(*DARK)
+        c.drawString(X + 7, Y + 3, "χώρισμα" if kind == "A" else "επένδυση τούβλου")
+        # η παρειά της δοκού = διάσταση της κάτοψης
+        c.setStrokeColorRGB(*SEC_C); c.setLineWidth(0.4); c.setDash([1.6, 1.4]); c.line(*P(0, -WALL_H - 0.035), *P(0, 0)); c.setDash([])
+        X, Y = P(0, -WALL_H - 0.035)
+        c.setFillColorRGB(*SEC_C); c.setFont("Inter-Medium", 4.2); c.drawCentredString(X, Y - 5.5, "παρειά δοκού")
+        return P(us, 0)[0], P(ub, 0)[0]
+    xa0, xa1 = one(x + 0.065 * k + 2, "A")
+    xb0, xb1 = one(xa1 + 10 + 0.065 * k, "B")
+    yb = y0 - (WALL_H + 0.035) * k - 14
+    rows = [(OVER_C, "εξωτερικό φύλλο: ως την πλάκα"),
+            ((0.80, 0.87, 0.95), "εσωτερικό φύλλο + σκελετός: ως τη δοκό"),
+            (None, "κάτοψη = παρειά δοκού · πρόσωπο +1,25 cm")]
+    for fill, txt in rows:
+        if fill:
+            c.setFillColorRGB(*fill); c.setStrokeColorRGB(*DARK); c.setLineWidth(0.35); c.rect(x + 1, yb - 2.5, 14, 6, stroke=1, fill=1)
+        else:
+            c.setStrokeColorRGB(*SEC_C); c.setLineWidth(0.4); c.setDash([1.6, 1.4]); c.line(x + 1, yb + 0.5, x + 15, yb + 0.5); c.setDash([])
+        c.setFont("Inter", 5.2); c.setFillColorRGB(*DARK)
+        lines = _wrap(txt, "Inter", 5.2, w - 22)
+        for j, l in enumerate(lines):
+            c.drawString(x + 22, yb - 1.5 - j * 6.7, l)
+        yb -= 6.7 * len(lines) + 4
+    return yb
 
 
 def _wrap(s, font, size, w):
@@ -903,7 +1102,11 @@ def sheet_sections(c, A, no, specs, mode="ceil", total=None, theme=None, sub=Non
     yk = 800
     if key_plan:
         yk = key_plan(c, 1016, 806, 150, specs)
-    _legend(c, 1016, yk - 14, mode, A)
+    yl = _legend(c, 1016, yk - 14, mode, A)
+    if mode == "wall" and getattr(A, "BEAMS", None):        # λεπτομέρεια «φύλλο μπροστά από τη δοκό» κάτω από το υπόμνημα
+        if yl - 14 - DETAIL_H < 96:
+            raise SystemExit("τομές %s: η λεπτομέρεια «φύλλο μπροστά από τη δοκό» δεν χωρά κάτω από το υπόμνημα (λείπουν %.0f pt)" % (no, 96 - (yl - 14 - DETAIL_H)))
+        detail_over_beam(c, 1016, yl - 14)
     frame_and_title(c, no, theme or "ΤΥΠΙΚΕΣ ΤΟΜΕΣ", sub or "", floor or A.SHEET_FLOOR, base or A.BASE_TXT, "1:%d · A3" % sc,
                     rev or A.REV, date or A.DATE, total=total)
     return sc

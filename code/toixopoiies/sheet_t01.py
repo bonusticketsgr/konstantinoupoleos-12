@@ -417,6 +417,8 @@ def draw_window(v, poly, kind=None):
         # "D": μόνο κάσα – το φύλλο και το τόξο από τα DOORS
         a += Ls
 
+KEY_EXTRA = []             # 11/12/2026: πρόσθετες γραμμές υπομνήματος [(draw(c, x, y), κείμενο)] – π.χ. η σήμανση «φύλλο μπροστά από τη δοκό» (build_all)
+PRE_LABELS = None          # συνάρτηση f(v) που σχεδιάζει πάνω στους τοίχους ΠΡΙΝ από τις ετικέτες τους (build_all)
 SECTION_MARKS = None       # R38 (10/12/2026): ίχνη των τυπικών τομών πάνω στην κάτοψη – συνάρτηση f(v) που τη θέτει το build_all ανά όροφο
 REFS = {"types": "Τ-06", "qty": "Τ-07", "walls": "Τ-08"}   # αριθμοί φύλλων για τις παραπομπές (τα θέτει το build_all)
 _BC = {}
@@ -667,6 +669,8 @@ def draw_plan(v, with_labels=True, with_dims=True, with_furniture=True, with_tex
         for ex, ey, es, er in getattr(M, "EXTRA_TEXTS", [(-1.47, 1.40, "αρχιτεκτονικό στοιχείο – σταθερό σύστημα σκίασης", 90),
                                                         (-1.52, 7.35, "ζαρντινιέρα", 90), (7.55, 11.90, "ζαρντινιέρα", 0)]):
             v.text(ex, ey, es, size=5.6, font="Inter-Medium", color=(0.40, 0.55, 0.40) if "ζαρντ" in es else GREY, rot=er, bg=True)
+    if PRE_LABELS and with_labels:
+        PRE_LABELS(v)
     # ετικέτες τοίχων ΤΕΛΕΥΤΑΙΕΣ (R36): δίπλα στους τοίχους, σε θέση που δεν πέφτει πάνω σε διάσταση / κείμενο / άλλο τοίχο
     if with_labels:
         place_labels(v, M.WALLS)
@@ -684,6 +688,7 @@ def wall_key(c, x, y, w=214):
         rows.append((M.ETICS_FILL, "flat", "", "Θερμοπρόσοψη ETICS 10 cm (διαμερίσματα)", "10 cm"))
     if getattr(M, "ETICS5", None):
         rows.append((M.ETICS5_FILL, "flat", "", "Θερμοπρόσοψη ETICS 5 cm (κλιμακοστάσιο / πυρήνας)", "5 cm"))
+    rows += [(None, fn, "", txt, "") for fn, txt in KEY_EXTRA]
     rh, pad = 8.6, 6
     h = 14 + rh * len(rows) + pad + 8 + 7          # + 7: γραμμή παραπομπών κάτω (R38)
     c.saveState()
@@ -695,7 +700,10 @@ def wall_key(c, x, y, w=214):
     for i, (fill, kind, tid, name, th) in enumerate(rows):
         yy = y + h - 14 - 2 - (i + 1) * rh
         sx, sy, sw, sh = x + pad, yy + 1.2, 13, rh - 2.4
-        c.setFillColorRGB(*fill); c.setStrokeColorRGB(*DARK); c.setLineWidth(0.35); c.rect(sx, sy, sw, sh, stroke=1, fill=1)
+        if fill is None:              # πρόσθετη γραμμή (KEY_EXTRA): το δείγμα το σχεδιάζει η δική της συνάρτηση
+            kind(c, sx + sw / 2, sy + sh / 2)
+        else:
+            c.setFillColorRGB(*fill); c.setStrokeColorRGB(*DARK); c.setLineWidth(0.35); c.rect(sx, sy, sw, sh, stroke=1, fill=1)
         if kind == "brick":           # αρμοί τούβλων
             c.setStrokeColorRGB(0.55, 0.30, 0.20); c.setLineWidth(0.2)
             for k in range(1, 3):

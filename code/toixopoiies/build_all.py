@@ -78,6 +78,11 @@ for k, item in enumerate(seq, 1):
         use(M_)
         secs = [sp for _, specs in wall_sections(M_) for sp in specs]
         sheet_t01.SECTION_MARKS = (lambda v, secs=secs: tomes.mark_sections(v, secs, size=7.5, only_ends=True)) if secs else None
+        # 11/12/2026 (Γιάννης: «όταν είναι περασιά με δοκάρι, η μία γυψοσανίδα του τοίχου θα περνά μπροστά από το δοκάρι»): κουκκίδες στην παρειά
+        A_ = importlib.import_module(ANOPSI[id(M_)]) if id(M_) in ANOPSI else None
+        has_flush = bool(A_ and tomes.flush_faces(A_))
+        sheet_t01.PRE_LABELS = (lambda v, A_=A_: tomes.mark_flush(v, A_)) if has_flush else None
+        sheet_t01.KEY_EXTRA = [(tomes.flush_key, "Παρειά περασιά με δοκό: το εξωτερικό φύλλο περνά μπροστά από τη δοκό")] if has_flush else []
         sheet_t01.REFS = {"types": NO(n_plan + 1), "qty": NO(n_plan + 2), "walls": NO(n_plan + 3), "sections": " · ".join(sec_no.get(id(M_), []))}
         sheet_t01.sheet_t01(c, NO(k), total=TOTAL); c.showPage()
     elif item[0] == "xar":
@@ -91,7 +96,7 @@ for k, item in enumerate(seq, 1):
                              floor=M_.SHEET["floor"], base=M_.SHEET["base"], rev=M_.REV, date=M_.DATE,
                              key_plan=tomes.key_plan_fn(A_, sheet_t01, specs))
         c.showPage()
-sheet_t01.SECTION_MARKS = None
+sheet_t01.SECTION_MARKS = None; sheet_t01.PRE_LABELS = None; sheet_t01.KEY_EXTRA = []
 DATE_ALL = max((m.DATE for m in MODELS), key=lambda d: d.split("/")[::-1])   # ημερομηνία της νεότερης αναθεώρησης
 REVS = "ΥΠ %s · ΙΣ %s · Β1 %s · Δ %s · ΣΟΦ %s" % (Y.REV, G.REV, B.REV, F.REV, S.REV)
 PLANS = "%s…%s" % (NO(1), NO(n_plan))

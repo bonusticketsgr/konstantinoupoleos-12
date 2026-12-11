@@ -1,7 +1,11 @@
-"""Ανόψεις οροφής – ενιαίο τεύχος όλων των ορόφων (ισόγειο · Α΄/Β΄/Γ΄ · Δ΄ · σοφίτα), 4 φύλλα A3 ανά όροφο:
-ΑΝ στάθμες · κλιματισμός · φωτισμός/πυρανίχνευση · έλεγχος (+ σοφίτα: αναμονές καλωδίων στην πλάκα). Το υπόγειο δεν έχει ψευδοροφή.
-Χρήση: python3 build_anopseis.py            → ΑΝΟΨΕΙΣ/ΑΝΟΨΕΙΣ_<όροφοι + αναθεωρήσεις>.pdf
-       python3 build_anopseis.py f4 out.pdf → μόνο ένας όροφος (gf | b1 | f4 | s)
+"""Ανόψεις οροφής – ΤΡΙΑ τεύχη από τα ίδια μοντέλα (ισόγειο · Α΄/Β΄/Γ΄ · Δ΄ · σοφίτα) – Γιάννης 11/12/2026: «από τις ανόψεις βγάλε, είπαμε,
+φωτισμό και κλιματισμό»:
+  ΑΝΟΨΕΙΣ/ΑΝΟΨΕΙΣ_<όροφοι + αναθεωρήσεις>.pdf                      ΑΝ-xx  ανά όροφο: ΣΤΑΘΜΕΣ ΓΥΨΟΣΑΝΙΔΑΣ + ΤΥΠΙΚΕΣ ΤΟΜΕΣ (τίποτα άλλο)
+  ΚΛΙΜΑΤΙΣΜΟΣ/ΚΛΙΜΑΤΙΣΜΟΣ_<…>.pdf                                  ΚΛ-xx  ανά όροφο: μονάδες · στόμια · θυρίδες · σωλήνες
+  ΦΩΤΙΣΜΟΣ/ΦΩΤΙΣΜΟΣ_ΠΥΡΑΝΙΧΝΕΥΣΗ_<…>.pdf                           ΦΩ-xx  ανά όροφο: φωτιστικά · ανιχνευτές (+ σοφίτα: αναμονές καλωδίων στην πλάκα)
+Το υπόγειο δεν έχει ψευδοροφή.
+Χρήση: python3 build_anopseis.py            → και τα τρία τεύχη
+       python3 build_anopseis.py f4 out.pdf → μόνο το τεύχος ανόψεων ενός ορόφου (gf | b1 | f4 | s)
 Πριν από κάθε παραδοτέο: python3 checks.py <όροφος> → 0 ΑΠΟΚΛΙΣΕΙΣ (το build σταματά αν υπάρχει απόκλιση)."""
 import importlib, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,7 +16,12 @@ import sheets
 from draw import new_canvas
 
 ORDER = [("gf", "ΙΣΟΓΕΙΟ"), ("b1", "Β1"), ("f4", "Δ"), ("s", "ΣΟΦΙΤΑ")]
-OUTDIR = os.path.join(HERE, "..", "..", "ΚΩΝΣΤΑΝΤΙΝΟΥΠΟΛΕΩΣ_12_ΑΡΓΥΡΟΥΠΟΛΗ", "ΑΝΟΨΕΙΣ")
+ROOT = os.path.join(HERE, "..", "..", "ΚΩΝΣΤΑΝΤΙΝΟΥΠΟΛΕΩΣ_12_ΑΡΓΥΡΟΥΠΟΛΗ")
+OUTDIR = os.path.join(ROOT, "ΑΝΟΨΕΙΣ")
+# (φάκελος, πρόθεμα αρχείου, πρόθεμα φύλλου, τίτλος PDF, ποια φύλλα)
+BOOKS = [("ΑΝΟΨΕΙΣ", "ΑΝΟΨΕΙΣ", "ΑΝ", "Ανόψεις οροφής – στάθμες γυψοσανίδας και τυπικές τομές – Κωνσταντινουπόλεως 12", "sheets_for"),
+         ("ΚΛΙΜΑΤΙΣΜΟΣ", "ΚΛΙΜΑΤΙΣΜΟΣ", "ΚΛ", "Κλιματισμός – κατόψεις οροφής – Κωνσταντινουπόλεως 12", "ac_sheets"),
+         ("ΦΩΤΙΣΜΟΣ", "ΦΩΤΙΣΜΟΣ_ΠΥΡΑΝΙΧΝΕΥΣΗ", "ΦΩ", "Φωτισμός – πυρανίχνευση – κατόψεις οροφής – Κωνσταντινουπόλεως 12", "light_sheets")]
 
 
 def models(keys):
@@ -30,24 +39,31 @@ def models(keys):
     return out
 
 
-if __name__ == "__main__":
-    keys = [sys.argv[1]] if len(sys.argv) > 1 else [k for k, _ in ORDER]
-    ms = models(keys)
-    if len(sys.argv) > 2:
-        out = sys.argv[2]
-    else:
-        name = "_".join("%s_%s" % (lab, importlib.import_module(checks.MODELS[k]).REV) for k, lab in ORDER if k in keys)
-        out = os.path.join(OUTDIR, "ΑΝΟΨΕΙΣ_%s.pdf" % name)
-    c = new_canvas(out, "Ανόψεις οροφής – Κωνσταντινουπόλεως 12")
+def book(ms, out, title, prefix, which, verbose=False):
+    c = new_canvas(out, title)
     c.setPageCompression(1)
     n = 0
     for k, m, nrows in ms:
         sheets.bind(m)
-        ns = sheets.n_section_sheets()
-        sheets.SEC_REF = " · ".join("ΑΝ-%02d" % (n + 2 + i) for i in range(ns))      # τα φύλλα τομών ακολουθούν το φύλλο σταθμών
-        for fn in sheets.sheets_for():
+        if which == "sheets_for":
+            ns = sheets.n_section_sheets()
+            sheets.SEC_REF = " · ".join("%s-%02d" % (prefix, n + 2 + i) for i in range(ns))      # τα φύλλα τομών ακολουθούν το φύλλο σταθμών
+        for fn in getattr(sheets, which)():
             n += 1
-            fn(c, "ΑΝ-%02d" % n); c.showPage()
-        print("  %-3s %-45s %d έλεγχοι" % (k, m.SHEET_FLOOR, nrows))
+            fn(c, "%s-%02d" % (prefix, n)); c.showPage()
+        if verbose:
+            print("  %-3s %-45s %d έλεγχοι" % (k, m.SHEET_FLOOR, nrows))
     c.save()
     print("OK", os.path.abspath(out), "· φύλλα", n)
+
+
+if __name__ == "__main__":
+    keys = [sys.argv[1]] if len(sys.argv) > 1 else [k for k, _ in ORDER]
+    ms = models(keys)
+    name = "_".join("%s_%s" % (lab, importlib.import_module(checks.MODELS[k]).REV) for k, lab in ORDER if k in keys)
+    if len(sys.argv) > 2:
+        book(ms, sys.argv[2], BOOKS[0][3], BOOKS[0][2], BOOKS[0][4], verbose=True)
+    else:
+        for i, (folder, fname, prefix, title, which) in enumerate(BOOKS):
+            os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
+            book(ms, os.path.join(ROOT, folder, "%s_%s.pdf" % (fname, name)), title, prefix, which, verbose=(i == 0))

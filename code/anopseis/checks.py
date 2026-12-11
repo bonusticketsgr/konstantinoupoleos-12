@@ -296,8 +296,9 @@ def run():
                 hit = [b_ for b_ in hit if b_ != h["beam"]]; thru.append("%s (%s Ø%d, x %.2f)" % (h["beam"], h["id"], round(h["d"] * 1000), h["x"]))
         add(nb["id"], "Κλιματισμός", nb["text"], "καμία διέλευση ΚΑΤΩ από δοκό (ιδιοκτήτης 18/11) · μέσα από δοκό μόνο σε χιτώνιο (R26)",
             ("περνά κάτω από: " + ", ".join(hit)) if hit else ("μήκος %s m · " % ("%.2f" % route.length).replace(".", ",") +
-            ("ΜΕΣΑ από τη %s – εκκρεμεί έγκριση στατικού" % ", ".join(thru) if thru else "καμία δοκός στη διαδρομή")),
-            "ΑΠΟΚΛΙΣΗ" if hit else ("ΟΡΙΑΚΟ" if thru else "OK"))
+            ("ΜΕΣΑ από τη %s – %s" % (", ".join(thru), "εγκεκριμένο από τον στατικό" if getattr(A, "HOLES_APPROVED", False) else "εκκρεμεί έγκριση στατικού")
+             if thru else "καμία δοκός στη διαδρομή")),
+            "ΑΠΟΚΛΙΣΗ" if hit else ("ΟΡΙΑΚΟ" if thru and not getattr(A, "HOLES_APPROVED", False) else "OK"))
     # οδεύσεις μέσα στο γέμισμα δαπέδου: όχι μέσα από σκυρόδεμα · χωρούν στο ωφέλιμο γέμισμα (γέμισμα − επικάλυψη) · συμπυκνώματα: Ø + κλίση × μήκος
     conc = unary_union([Polygon(p) for p in W.COLS] + [Polygon(p) for p in getattr(W, "COLS2", [])])
     for fr in getattr(A, "FLOOR_RUNS", []):
