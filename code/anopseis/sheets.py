@@ -722,7 +722,7 @@ def sheet_levels(c, no="ΑΝ-01"):
     # ---- στάθμη σε ΚΑΘΕ ζώνη (και σε κάθε τμήμα της)
     for z in A.ZONES:
         txt = z.get("tag_txt")
-        sub = None if z.get("exposed") else _gb_sub(z)
+        sub = z.get("exposed_sub") if z.get("exposed") else _gb_sub(z)
         done = False
         if z["id"] in A.ZONE_LABEL_AT:
             x, y = A.ZONE_LABEL_AT[z["id"]]
@@ -1095,10 +1095,15 @@ def sheet_an03(c, no="ΑΝ-03"):
         if kind == "w65":
             v.line(x - 0.06, y, x + 0.06, y, color=ORANGE, lw=0.5); v.line(x, y - 0.06, x, y + 0.06, color=ORANGE, lw=0.5)
         v.text(x, y - 0.13, wid, size=3.8, color=ORANGE, font="Inter-Medium", bg=True)
+    for eid, x, y, circ, txt in getattr(A, "EXT_LIGHTS", []):      # επίτοιχο κυλινδρικό οροφής εξώστη
+        v.circle(x, y, 0.055, fill=ORANGE, stroke=ORANGE, lw=0.6); v.circle(x, y, 0.022, fill=(1, 1, 1))
+    for (ea, eb) in zip(getattr(A, "EXT_LIGHTS", [])[0::2], getattr(A, "EXT_LIGHTS", [])[1::2]):
+        v.text((ea[1] + eb[1]) / 2, ea[2] - 0.17, "%s · %s" % (ea[0], eb[0][2:] if eb[0].startswith("ΕΚ") else eb[0]), size=3.8, color=ORANGE, font="Inter-Medium", bg=True)
     for pid, x, y, circ, txt in A.PENDANTS:
         v.circle(x, y, 0.09, fill=(1, 1, 1), stroke=ORANGE, lw=0.8)
         v.circle(x, y, 0.035, fill=ORANGE)
-        v.text(x, y - 0.22, pid, size=4.8, font="Inter-SemiBold", color=ORANGE, bg=True)
+        _dx, _dy = getattr(A, "PENDANT_LAB", {}).get(pid, (0, -0.22))
+        v.text(x + _dx, y + _dy, pid, size=4.8, font="Inter-SemiBold", color=ORANGE, bg=True)
     for lid, a, b, circ, txt in A.LED:
         v.line(*a, *b, color=ORANGE, lw=1.4, dash=[4, 2])
         if txt:
@@ -1149,7 +1154,9 @@ def sheet_an03(c, no="ΑΝ-03"):
                                         c_.setLineWidth(1.4), c_.line(x - 4, y - 3, x + 4, y - 3), c_.setLineWidth(0.5)),
                       "ΤΚ τοίχος καναλάτης – στόμιο προσαγωγής (για συντονισμό – βλ. φύλλο κλιματισμού)"))
     if A.PENDANTS:
-        items.append((lambda c_, x, y: (c_.setStrokeColorRGB(*ORANGE), c_.circle(x, y, 4), c_.setFillColorRGB(*ORANGE), c_.circle(x, y, 1.6, fill=1)), "ΚΡΕΜ παροχή οροφής (κουτί + ενίσχυση ανάρτησης)"))
+        items.append((lambda c_, x, y: (c_.setStrokeColorRGB(*ORANGE), c_.circle(x, y, 4), c_.setFillColorRGB(*ORANGE), c_.circle(x, y, 1.6, fill=1)), getattr(A, "LEG_PEND", "ΚΡΕΜ παροχή οροφής (κουτί + ενίσχυση ανάρτησης)")))
+    if getattr(A, "EXT_LIGHTS", []):
+        items.append((lambda c_, x, y: (c_.setFillColorRGB(*ORANGE), c_.circle(x, y, 2.8, fill=1, stroke=0), c_.setFillColorRGB(1, 1, 1), c_.circle(x, y, 1.1, fill=1, stroke=0)), A.LEG_EXT))
     if getattr(A, "CABLE_DRAW", []):
         items.append((lambda c_, x, y: (c_.setStrokeColorRGB(*CABLE_C), c_.setLineWidth(1.6), c_.setDash([6, 1.5, 1.5, 1.5]), c_.line(x - 7, y, x + 7, y),
                                         c_.setDash([]), c_.setLineWidth(0.5), c_.setFillColorRGB(*CABLE_C), c_.rect(x - 9, y - 2, 4, 4, stroke=0, fill=1)),

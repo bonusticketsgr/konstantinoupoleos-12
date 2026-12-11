@@ -447,7 +447,7 @@ def run():
         if z is None:
             probs.append("εκτός ζώνης")
         else:
-            if z.get("box"):
+            if z.get("box") and not z.get("lights"):
                 probs.append("πάνω σε κουτί ντουλάπας")
             if not z.get("exposed"):
                 void = slab_at(z, x, y) - z["level"] - C["board"]
@@ -462,7 +462,10 @@ def run():
                     probs.append("%.2f από %s" % (bb.distance(p), name))
         if A.TALL and TALL.buffer(-1e-6).contains(p):
             probs.append("πάνω από ντουλάπα έως οροφή")
+        _rh = {rh["id"] for rh in getattr(A, "ROOF_HATCH", [])}
         for oid, g, lim in obstacles:
+            if z and z.get("lights") and oid in _rh:      # ψευδοδοκός με φωτιστικά που πλαισιώνει άνοιγμα πλάκας (Δ΄): η ακμή του είναι η ακμή του ανοίγματος
+                continue
             if g.distance(p) < lim:
                 probs.append("%.2f από %s" % (g.distance(p), oid))
         for oid, g in void_occ:
@@ -526,6 +529,17 @@ def run():
         add("ΑΠ-%s" % wid, "Φωτισμός", "%s απλίκα %s – %s" % (wid, {"w": "τοίχου", "w44": "IP44", "w65": "IP65"}[kind], txt_),
             "στον τοίχο · IP65 μέσα στο ντους", "μέσα στο ντους" if inshower else "τοίχος %.2f" % WALLS.distance(p),
             "OK" if ok and WALLS.distance(p) < 0.05 else "ΑΠΟΚΛΙΣΗ")
+    # εξωτερικά φωτιστικά οροφής (R32 Β1): μέσα στην κάτοψη εξώστη, ≥ 0,15 από τοίχο / στηθαίο
+    if getattr(A, "EXT_LIGHTS", None):
+        from shapely.geometry import Polygon as _Poly
+        from shapely.ops import unary_union as _uu
+        _fl = _uu([_Poly(f) for f in getattr(A, "EXT_FLOORS", None) or getattr(W, "FLOORS", [])])
+        for eid, x, y, circ, txt_ in A.EXT_LIGHTS:
+            p = Point(x, y)
+            inside = _fl.buffer(0.01).contains(p)
+            dw = min(WALLS.distance(p), _fl.exterior.distance(p) if hasattr(_fl, "exterior") else min(g.exterior.distance(p) for g in _fl.geoms))
+            add("ΕΞ-%s" % eid, "Φωτισμός", "%s φωτιστικό οροφής εξώστη – %s" % (eid, txt_), "μέσα στον εξώστη · ≥ 0,15 από τοίχο / άκρη πλάκας",
+                ("άκρη / τοίχος %.2f" % dw) if inside else "εκτός εξώστη", "OK" if inside and dw >= 0.15 - 1e-6 else "ΑΠΟΚΛΙΣΗ")
     TV = {"Ν": (0, 1), "Β": (0, -1), "Α": (1, 0), "Δ": (-1, 0)}
     slots = [(d["id"], _box(d["rect"]), d["throw"]) for d in A.DIFFUSERS if d["kind"] in ("slot", "wall", "front")] + \
             [(u["id"], _box(u["rect"]), u["throw"]) for u in getattr(A, "SPLITS", [])]

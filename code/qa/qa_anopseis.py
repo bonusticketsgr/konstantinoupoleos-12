@@ -77,6 +77,13 @@ def cands(A):
     for l in A.LED: pt(*l[1], l[0]); pt(*l[2], l[0])
     for t in getattr(A, "TRACKS", []): pt(*t["a"], t["id"]); pt(*t["b"], t["id"])
     for w in getattr(A, "WALL_LIGHTS", []): pt(w[2], w[3], w[0])
+    # 11/12/2026: φωτιστικά οροφής εξωστών / βεραντών (ζεύγη – και ο άξονας του ζεύγους) + οι ακμές των πλακών τους
+    _ex = getattr(A, "EXT_LIGHTS", [])
+    for e in _ex: pt(e[1], e[2], e[0])
+    for ea, eb in zip(_ex[0::2], _ex[1::2]): pt((ea[1] + eb[1]) / 2, ea[2], ea[0] + "/" + eb[0])
+    if _ex:
+        for f in getattr(W, "FLOORS", []): poly([tuple(q) for q in f], "εξώστης")
+        for p2 in getattr(W, "COLS2", []): poly(p2, "στηθαίο")
     for sb in getattr(A, "STUBS", []): pt(*sb["at"], sb["id"])
     for b in A.BEAMS: rect(b[2:], b[0])
     for bx in getattr(A, "BOXES", []): rect(bx["rect"], bx["id"])
