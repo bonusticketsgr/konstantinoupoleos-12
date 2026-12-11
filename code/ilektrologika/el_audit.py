@@ -574,11 +574,18 @@ def run():
                 t = s / float(n); c = comp_of(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.01)
                 if c is not None:
                     fed.add(c)
-    items = [(q[0], q[2], q[3]) for q in M.SPOTS] + [(q[0], q[2], q[3]) for q in M.DETECTORS] + [(q[0], q[1], q[2]) for q in M.MOTION] \
+    items = [(q[0], q[2], q[3]) for q in M.SPOTS] + [(q[0], q[1], q[2]) for q in M.PENDANTS] + [(q[0], q[2], q[3]) for q in M.DETECTORS] + [(q[0], q[1], q[2]) for q in M.MOTION] \
         + [(q[0], (q[1][0] + q[2][0]) / 2, (q[1][1] + q[2][1]) / 2) for q in M.LED if q[0] == "LED3"]
     lost = [nm for nm, x, y in items if comp_of(x, y) is None or comp_of(x, y) not in fed]
     res.append(("ΚΑΛΥΨΗ", "ΤΑΒΑΝΙ", "ΛΑΘΟΣ" if lost else "OK", ("φωτιστικά / ανιχνευτές σε κενό όπου ΔΕΝ φτάνει διαδρομή: " + ", ".join(lost)) if lost else
-                "%d σημεία οροφής (spots, ανιχνευτές, LED κεφαλαριού): όλα σε κενό ψευδοροφής όπου φτάνει διαδρομή (%d χωριστά κενά, ενωμένα μόνο από τις οπές)" % (len(items), len(fed))))
+                "%d σημεία οροφής (spots, κρεμαστά, ανιχνευτές, LED κεφαλαριού): όλα σε κενό ψευδοροφής όπου φτάνει διαδρομή (%d χωριστά κενά, ενωμένα μόνο από τις οπές)" % (len(items), len(fed))))
+    # R23: κρεμαστά σε απομονωμένο κενό (κομοδίνα Υπν.1, πίσω από τη Δ1.1) – η πρόσθετη διαδρομή τους περνά από το κουτί του καθενός
+    iso = [q for q in M.PENDANTS if q[3] == "θ"]
+    kp = [pts for k, i, pts, hv in paths if k == "ΠΡΟΣΘΕΤΗ" and i == "ΚΡ1-2"]
+    miss = [q[0] for q in iso if not kp or min(_d2((q[1], q[2]), a, b) for a, b in zip(kp[0], kp[0][1:])) > 0.02]
+    res.append(("ΚΑΛΥΨΗ", "ΚΡΕΜΑΣΤΑ", "ΛΑΘΟΣ" if (miss or not iso) else "OK", ("κρεμαστά κομοδίνων χωρίς διαδρομή: " + ", ".join(miss)) if miss else
+                "κρεμαστά κομοδίνων %s: η διαδρομή του LED κεφαλαριού συνεχίζει μέσα στο κενό της οροφής του κεφαλαριού και περνά από το κουτί του καθενός · "
+                "το κρεμαστό του τραπεζιού ΚΡ-Τ στο ενιαίο κενό του σαλονιού (όπως τα spots)" % " · ".join(q[0] for q in iso)))
     exts = [(a, b) for k, i, pts, hv in paths for a, b in zip(pts, pts[1:]) if "ext" in (a[3] if isinstance(a[3], (tuple, list)) else (a[3],))]
     lost = [q[0] for q in M.EXT_SPOTS if min([_d2((q[1], q[2]), a, b) for a, b in exts] or [9]) > 0.30]
     res.append(("ΚΑΛΥΨΗ", "ΕΞΩΣΤΕΣ", "ΛΑΘΟΣ" if lost else "OK", ("φωτιστικά εξώστη μακριά από τη γραμμή τους: " + ", ".join(lost)) if lost else
@@ -684,6 +691,37 @@ def run():
     clash = sorted(set(clash))
     res.append(("ΕΜΠΟΔΙΑ", "SPOT", "ΛΑΘΟΣ" if clash else "OK", ("δέσμη καλωδίων πάνω από χωνευτό φωτιστικό σε ρηχό κενό: " + " · ".join(clash[:5])) if clash else
                 "καμία δέσμη δεν περνά πάνω από χωνευτό φωτιστικό όπου το κενό είναι ρηχό (υπνοδωμάτια / σαλόνι 8,75 cm): ≥ 7 cm από τον άξονά του (διπλό: 10 cm)"))
+    # R23 – ΨΥΚΤΙΚΑ της ΚΜ1 (χωρίς κούτελο τρέχουν μέσα στο κενό της οροφής του Υπν.2, x 8,60): κανένας κορμός / τροφοδοσία καλωδίων παράλληλα πάνω τους
+    # (< 10 cm επί > 30 cm μέσα σε κενό οροφής)· οι κάθετες διασταυρώσεις απλώς καταγράφονται
+    ref = [t for t in B["trunks"] if t["id"] == "ΨΥ"]
+    if ref:
+        rp = ref[0]["pts"]; rseg = list(zip(rp, rp[1:]))
+        along = {}; cross = set()
+        for k, i, pts, hv in paths:
+            if i in ("ΨΥ", "ΣΥ") or k == "ΣΗΜΕΙΟ":
+                continue
+            for a, b in zip(pts, pts[1:]):
+                m = a[3][0] if isinstance(a[3], (tuple, list)) else a[3]
+                if m not in ("void", "furn"):
+                    continue
+                L = math.hypot(b[0] - a[0], b[1] - a[1])
+                if L < 1e-6:
+                    continue
+                n = max(1, int(L / 0.02))
+                for s_ in range(n + 1):
+                    tt = s_ / float(n); p = (a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt)
+                    for c, e in rseg:
+                        if _d2(p, c, e) < 0.10:
+                            par = abs((b[0] - a[0]) * (e[1] - c[1]) - (b[1] - a[1]) * (e[0] - c[0])) < 0.05 * L * max(1e-9, math.hypot(e[0] - c[0], e[1] - c[1]))
+                            if par:
+                                along[(k, i)] = along.get((k, i), 0.0) + L / n
+                            else:
+                                cross.add("%s %s" % (k.lower(), i))
+                            break
+        badp = ["%s %s (%s m)" % (k.lower(), i, f(v, 2)) for (k, i), v in sorted(along.items()) if v > 0.30]
+        res.append(("ΕΜΠΟΔΙΑ", "ΨΥΚΤΙΚΑ", "ΛΑΘΟΣ" if badp else "OK", ("δέσμη καλωδίων παράλληλα πάνω στα ψυκτικά της ΚΜ1 (< 10 cm): " + " · ".join(badp)) if badp else
+                    "καμία δέσμη καλωδίων δεν τρέχει πάνω στα ψυκτικά του κλιματιστικού σαλονιού (ΟΠ2 → κενό οροφής Υπν.2, x %s → ντουλάπα Υπν.2)· τα διασχίζουν κάθετα μόνο: %s"
+                    % (f(A.HOLE_X), ", ".join(sorted(cross)) or "—")))
     clash = []
     for uid, r in G["units"]:
         sb = slab_bottom((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)

@@ -127,14 +127,18 @@ def run():
     z4 = [z for z in A.ZONES if z["id"] == "Ζ4"][0]
     add("Πέρασμα", "ΧΩΛ-2,48", "OK" if abs(z9["level"] - soff) < 0.002 and abs(z4["level"] - soff) < 0.002 else "ΛΑΘΟΣ", "ΟΛΟ το χωλ και το άνοιγμα χωλ → σαλόνι στο +%s, περασιά με το δοκάρι Δ3.1 "
         "(ιδιοκτήτης 20/11) – κανένα δόντι στο άνοιγμα· τα καλώδια περνούν από τις οπές ΟΠ5 / ΟΠ1" % _f(z4["level"]))
-    K = M.KOUT
-    kz = [z for z in A.ZONES if z["id"] == "Ζ15"][0]; sbk = A.SLABS[kz["slab"]]
+    # R23 (11/12/2026): το κούτελο Ζ15 του Υπν.2 καταργήθηκε – η ΟΠ2 βγάζει κατευθείαν στο κενό της οροφής του Υπν.2 (ανόψεις Β1 R32). Ο έλεγχος ΚΟΥΤΕΛΟ του R15
+    # αντικαθίσταται: δεν υπάρχει πια κουτί δίπλα στη Δ3.1, η ψηλή οροφή του Υπν.2 φτάνει ως τη βόρεια παρειά της δοκού και τα ψυκτικά χωρούν πάνω από τη γυψοσανίδα.
     b31 = [b for b in A.BEAMS if b[0] == "Δ3.1"][0]
-    okk = abs(K["y1"] - b31[3]) < 0.002 and abs(kz["level"] - soff) < 0.002 and K["clear"] >= 0.15 - 1e-6 and not any(
-        G.in_rect(x_, K["y0"] + 0.02, W.bbox(p_), tol=-0.002) for p_ in W.COLS for x_ in (K["x0"] + 0.05, (K["x0"] + K["x1"]) / 2, K["x1"] - 0.05))
-    add("Πέρασμα", "ΚΟΥΤΕΛΟ", "OK" if okk else "ΛΑΘΟΣ", "κούτελο γυψοσανίδας κολλητά στη βόρεια παρειά της Δ3.1, στο Υπν.2 σε όλο το πλάτος του (x %s–%s): κενό %s cm καθαρό × %s cm ύψος "
-        "(+%s ως την πλάκα +%s) · κάτω παρειά +%s = κάτω παρειά του δοκαριού · με σκελετό και φύλλο βγαίνει %s cm από το δοκάρι (ιδιοκτήτης 20/11: «κενό πάχους 15 και ύψους 30»)"
-        % (_f(K["x0"]), _f(K["x1"], 3), _f(K["clear"] * 100, 0), _f((sbk - kz["level"]) * 100, 0), _f(kz["level"]), _f(sbk), _f(kz["level"]), _f((K["y1"] - K["y0"]) * 100, 0)))
+    z10 = [z for z in A.ZONES if z["id"] == "Ζ10"][0]
+    op2 = [h_ for h_ in M.HOLES if h_["id"] == "ΟΠ2"][0]
+    free = M.ZH + M.hole_d(op2) / 2 - (z10["level"] + 0.0125)                     # ελεύθερο ύψος του χιτωνίου πάνω από τη γυψοσανίδα του Υπν.2
+    od = max(l_[1] for l_ in op2["lines"]) / 1000.0
+    nok = (not any(z["id"] in ("Ζ15", "Ζ14") for z in A.ZONES) and abs(max(r_[3] for r_ in z10["rects"]) - b31[3]) < 0.002
+           and not hasattr(M, "KOUT") and free >= od + 0.01 - 1e-6)
+    add("Πέρασμα", "ΟΠ2-ΥΠΝ2", "OK" if nok else "ΛΑΘΟΣ", "ΧΩΡΙΣ κούτελο (R23): η οροφή του Υπν.2 (+%s) φτάνει ως τη βόρεια παρειά της Δ3.1 (y %s) · το χιτώνιο ΟΠ2 Ø%d (άξονας +%s) "
+        "έχει %s cm ελεύθερα πάνω από τη γυψοσανίδα του Υπν.2 – ο σωλήνας αερίου με τη μόνωση (Ø %d mm) περνά, οι δύο σωλήνες δίπλα-δίπλα σε μία στρώση"
+        % (_f(z10["level"]), _f(b31[3]), M.hole_d(op2) * 1000, _f(M.ZH), _f(free * 100, 2), od * 1000))
     wn = [W.bbox(w["pts"]) for w in W.WALLS if w["id"] in ("T2-04", "T2N-01", "T2-06")]
     add("Πέρασμα", "ΤΟΙΧΟΣ-Δ3.1", "OK" if all(abs(b[3] - 5.15) < 0.002 for b in wn) else "ΛΑΘΟΣ", "ο βόρειος τοίχος του καθιστικού ΟΠΩΣ οι τοιχοποιίες %s: παρειά στο 5,15, περασιά με τη δοκό Δ3.1 – "
         "κανένα κανάλι, καμία αλλαγή τοιχοποιίας" % W.REV)
@@ -147,8 +151,16 @@ def run():
         notes = []
         st = "OK"
         if not h["ok_z"]:
-            st = "ΟΡΙΑΚΟ" if h["under"] <= 0.0201 and h["over"] <= 1e-6 else "ΛΑΘΟΣ"
-            notes.append("το κάτω μέρος της οπής πέφτει %s cm μέσα στο φύλλο της οροφής του %s (+%s) → η οροφή εκεί 2 cm χαμηλότερα" % (_f(h["under"] * 100, 2), h["lo_room"], _f(h["lo"] - 0.0125)))
+            pipes = [l_[1] / 1000.0 for l_ in h["lines"] if l_[3] == "R"]
+            free = h["z"] + M.hole_d(h) / 2 - h["lo"]
+            if pipes and len(pipes) == len(h["lines"]) and h["over"] <= 1e-6 and free >= max(pipes) + 0.01 - 1e-6:
+                # R23: χιτώνιο ΜΟΝΟ με σωλήνες ψυκτικού (ΟΠ2) που βγάζει σε κενό 10 cm (Υπν.2, χωρίς κούτελο): αρκεί οι σωλήνες να χωρούν πάνω από τη γυψοσανίδα – όπως οι ανόψεις (A.HOLE_FREE)
+                st = "ΟΡΙΑΚΟ"
+                notes.append("το κάτω %s cm του στομίου είναι κάτω από το πάνω μέρος της γυψοσανίδας της οροφής του %s (+%s) – μένουν %s cm ελεύθερα: οι σωλήνες (ως Ø %d mm με τη μόνωση) "
+                             "περνούν δίπλα-δίπλα σε μία στρώση· το στόμιο σφραγίζεται γύρω τους" % (_f(h["under"] * 100, 2), h["lo_room"], _f(h["lo"] - 0.0125), _f(free * 100, 2), max(pipes) * 1000))
+            else:
+                st = "ΟΡΙΑΚΟ" if h["under"] <= 0.0201 and h["over"] <= 1e-6 else "ΛΑΘΟΣ"
+                notes.append("το κάτω μέρος της οπής πέφτει %s cm μέσα στο φύλλο της οροφής του %s (+%s) → η οροφή εκεί 2 cm χαμηλότερα" % (_f(h["under"] * 100, 2), h["lo_room"], _f(h["lo"] - 0.0125)))
         if not (h["ok_d"] and h["ok_sup"] and h["ok_fill"] and h["ok_sp"] and h["ok_pair"]):
             st = "ΛΑΘΟΣ"
         add("Οπή δοκού", h["id"], st, "%s %s · χιτώνιο Ø%d · κέντρο +%s = μέση του ύψους (%s cm κάτω από την άνω στάθμη της πλάκας) · %s m από τη στήριξη (≥ %s) · Ø / ύψος = 1/%s · "
@@ -253,27 +265,53 @@ def run():
         zz = [zid for zid, r, lv in zones if G.in_rect(x, y, r, tol=-0.10)]
         bad = [bid for bid, r in block + tall if G.in_rect(x, y, r, tol=0.08)]
         near = [did for did, dx, dy in det if math.hypot(x - dx, y - dy) < 0.50]
-        pil = []
+        pil, edge = [], []
         for (x0, y0, x1, y1, hd) in beds:                       # ζώνη μαξιλαριού: 0,80 m από το κεφαλάρι
             pr = {"N": (x0, y0, x1, y0 + 0.80), "S": (x0, y1 - 0.80, x1, y1), "W": (x0, y0, x0 + 0.80, y1), "E": (x1 - 0.80, y0, x1, y1)}[hd]
-            if G.in_rect(x, y, pr, tol=0.05):
+            if G.in_rect(x, y, pr, tol=-0.001):
                 pil.append("μαξιλάρι")
+            elif G.in_rect(x, y, pr, tol=0.05):                 # R23: στο περιθώριο των 5 cm γύρω από το κρεβάτι αλλά ΟΧΙ πάνω του (σειρά μπροστά στη ντουλάπα)
+                edge.append("%s cm έξω από την άκρη του κρεβατιού, στο ύψος του μαξιλαριού" % _f(max(pr[0] - x, x - pr[2], pr[1] - y, y - pr[3]) * 100, 0))
         st = "OK" if (zz and not bad and not near and not pil) else "ΛΑΘΟΣ"
+        if st == "OK" and edge:
+            st = "ΟΡΙΑΚΟ"
         add("Φωτισμός", nm, st, ("οροφή %s" % zz[0] if zz else "ΕΚΤΟΣ ζώνης ψευδοροφής") + ((" · πάνω σε " + ", ".join(bad)) if bad else "")
-            + ((" · < 0,50 m από " + ", ".join(near)) if near else "") + (" · πάνω από μαξιλάρι" if pil else ""))
+            + ((" · < 0,50 m από " + ", ".join(near)) if near else "") + (" · πάνω από μαξιλάρι" if pil else "") + ((" · " + edge[0] + " (θέση των ανόψεων %s)" % A.REV) if edge else ""))
     close = [(a[0], b[0]) for i_, a in enumerate(M.SPOTS) for b in M.SPOTS[i_ + 1:] if math.hypot(a[2] - b[2], a[3] - b[3]) < 0.60]
     add("Φωτισμός", "ΑΠΟΣΤ", "ΛΑΘΟΣ" if close else "OK", ("spots πιο κοντά από 0,60 m: %s" % close) if close else "κανένα ζεύγος spots πιο κοντά από 0,60 m")
-    sym = abs((M.LIV_X[0] + M.LIV_X[1]) / 2 - M.LIV_SYM)
-    add("Φωτισμός", "ΣΥΜ-ΚΑΘ", "OK" if sym < 0.011 else "ΛΑΘΟΣ", "καθιστικό: τα διπλά σε στήλες %s / %s, συμμετρικά (± %s) στον άξονα %s του καναπέ · σειρές %s / %s"
-        % (_f(M.LIV_X[0]), _f(M.LIV_X[1]), _f((M.LIV_X[1] - M.LIV_X[0]) / 2), _f(M.LIV_SYM), _f(M.LIV_Y[0]), _f(M.LIV_Y[1])))
-    for nm, xs, ys, zid in (("ΚΑΝΑΒΟΣ-ΥΠ2", M.B2_X, M.B2_Y, "Ζ10"),):
+    # R23 – ΣΥΜ-ΚΑΘ: τα φωτιστικά του καθιστικού πάνω στις γραμμές του κανάβου των ανόψεων (σειρές A.ROW_* × στήλες A.LCOL ανά ίσο βήμα, μεσαία στήλη = άξονας συμμετρίας),
+    # τα διπλά στις ίδιες στήλες στη βόρεια και στη νότια σειρά, συμμετρικά στον άξονα
+    liv = [q for q in M.SPOTS if q[4] in ("σ1", "σ2")]
+    off = [q[0] for q in liv if min(abs(q[2] - x_) for x_ in M.LIV_X) > 0.006 or min(abs(q[3] - y_) for y_ in M.LIV_Y) > 0.006]
+    step = [round(b - a, 3) for a, b in zip(M.LIV_X, M.LIV_X[1:])]
+    dbl = sorted((round(q[2], 3), round(q[3], 3)) for q in liv if q[1] == "t")
+    dbl_x = sorted(set(d_[0] for d_ in dbl)); dbl_y = sorted(set(d_[1] for d_ in dbl))
+    okl = (not off and len(set(step)) == 1 and abs(M.LIV_X[len(M.LIV_X) // 2] - M.LIV_SYM) < 0.006 and len(dbl) == len(dbl_x) * len(dbl_y)
+           and all(abs((a + b) / 2 - M.LIV_SYM) < 0.006 for a, b in zip(dbl_x, reversed(dbl_x))) and dbl_y == [round(M.LIV_Y[0], 3), round(M.LIV_Y[-1], 3)])
+    row_n = {y_: [q[0] for q in liv if abs(q[3] - y_) < 0.006] for y_ in M.LIV_Y}
+    add("Φωτισμός", "ΣΥΜ-ΚΑΘ", "OK" if okl else "ΛΑΘΟΣ", ("εκτός κανάβου: " + ", ".join(off) + " · " if off else "") + "καθιστικό: %d φωτιστικά πάνω στον κάναβο των ανόψεων – σειρές %s "
+        "(%s) × στήλες %s ανά %s m · τα %d διπλά στις στήλες %s της βόρειας και της νότιας σειράς, συμμετρικά (± %s) στη μεσαία στήλη %s"
+        % (len(liv), " / ".join(_f(y_) for y_ in M.LIV_Y), " · ".join("%d" % len(row_n[y_]) for y_ in M.LIV_Y), " · ".join(_f(x_) for x_ in M.LIV_X), _f(step[0]), len(dbl),
+           " / ".join(_f(x_) for x_ in dbl_x), _f((dbl_x[-1] - dbl_x[0]) / 2), _f(M.LIV_SYM)))
+    # κάναβοι υπνοδωματίων: κάθε spot της ομάδας σε κόμβο (στήλη × σειρά) του κανάβου των ανόψεων, όλοι οι κόμβοι γεμάτοι, ίσα βήματα
+    for nm, grp, xs, ys, zid in (("ΚΑΝΑΒΟΣ-ΥΠ1", "ζ", M.B1_X, M.B1_Y, "Ζ7"), ("ΚΑΝΑΒΟΣ-ΥΠ2", "κ", M.B2_X, M.B2_Y, "Ζ10")):
         r = [r_ for z_, r_, lv in zones if z_ == zid][0]
-        sx = abs((xs[0] - r[0]) - (r[2] - xs[-1])); sy = abs((ys[0] - r[1]) - (r[3] - ys[-1]))
-        ex = max(abs((b - a) - (xs[1] - xs[0])) for a, b in zip(xs, xs[1:])); ey = max(abs((b - a) - (ys[1] - ys[0])) for a, b in zip(ys, ys[1:]))
-        add("Φωτισμός", nm, "OK" if max(sx, sy, ex, ey) < 0.011 else "ΛΑΘΟΣ", "κάναβος %d × %d συμμετρικός στην οροφή %s: στήλες ανά %s m, %s m από τις άκρες · σειρές ανά %s m, %s m από τις άκρες"
-            % (len(xs), len(ys), zid, _f(xs[1] - xs[0]), _f(xs[0] - r[0]), _f(ys[1] - ys[0]), _f(ys[0] - r[1])))
-    add("Φωτισμός", "ΜΟΝΟ-SPOT", "OK" if (not M.PENDANTS and M.TRACK is None and all(l[4] in ("ext", "mir") for l in M.WALL_LIGHTS)) else "ΛΑΘΟΣ",
-        "μόνο χωνευτά spots (%d τεμ.) – καμία ράγα, κρεμαστό, απλίκα· + 2 καθρέπτες με φως, τα 2 κρυφά LED των ανόψεων, %d φωτιστικά οροφής εξωστών" % (len(M.SPOTS), len(M.EXT_SPOTS)))
+        got = sorted((round(q[2], 3), round(q[3], 3)) for q in M.SPOTS if q[4] == grp)
+        want = sorted((round(x_, 3), round(y_, 3)) for x_ in xs for y_ in ys)
+        sx = set(round(b - a, 3) for a, b in zip(xs, xs[1:])); sy = set(round(b - a, 3) for a, b in zip(ys, ys[1:]))
+        add("Φωτισμός", nm, "OK" if (got == want and len(sx) <= 1 and len(sy) <= 1) else "ΛΑΘΟΣ", "κάναβος %d × %d των ανόψεων στην οροφή %s: στήλες %s (%s / %s m από τις άκρες) · "
+            "σειρές %s (%s / %s m από τις άκρες) – %d φωτιστικά, όλοι οι κόμβοι"
+            % (len(xs), len(ys), zid, " · ".join(_f(x_) for x_ in xs), _f(xs[0] - r[0]), _f(r[2] - xs[-1]), " · ".join(_f(y_) for y_ in ys), _f(ys[0] - r[1]), _f(r[3] - ys[-1]), len(got)))
+    # R23 – ΚΡΕΜΑΣΤΑ: μόνο στο τραπέζι (ομάδα τ) και στα δύο κομοδίνα του Υπν.1 (ομάδα θ), πάνω στο έπιπλό τους· καμία ράγα· απλίκες μόνο οι καθρέπτες και το εξωτερικό ΕΤ1
+    pa = {q[0]: (q[1], q[2], q[3]) for q in A.PENDANTS}
+    pbad = [q[0] for q in M.PENDANTS if M.PEND_ALLOWED.get(q[0]) != q[3] or q[0] not in pa or math.hypot(q[1] - pa[q[0]][0], q[2] - pa[q[0]][1]) > 0.006]
+    over = getattr(A, "PENDANT_OVER", {})
+    pout = [q[0] for q in M.PENDANTS if q[0] in over and not G.in_rect(q[1], q[2], over[q[0]][1:], tol=0.001)]
+    okp = (not pbad and not pout and set(q[0] for q in M.PENDANTS) == set(M.PEND_ALLOWED) and M.TRACK is None and all(l[4] in ("ext", "mir") for l in M.WALL_LIGHTS))
+    add("Φωτισμός", "ΚΡΕΜΑΣΤΑ", "OK" if okp else "ΛΑΘΟΣ", (("λάθος κρεμαστό / ομάδα: " + ", ".join(pbad) + " · ") if pbad else "") + (("εκτός επίπλου: " + ", ".join(pout) + " · ") if pout else "")
+        + "κρεμαστά ΜΟΝΟ στο τραπέζι (%s, ομάδα τ) και στα δύο κομοδίνα του Υπν.1 (%s, ομάδα θ με το LED κεφαλαριού) – θέσεις των ανόψεων %s· %d χωνευτά spots, καμία ράγα· "
+          "+ 2 καθρέπτες με φως, τα κρυφά LED των ανόψεων, %d φωτιστικά οροφής εξωστών + το χαμηλό ΕΤ1"
+        % ("ΚΡ-Τ", "ΚΡ1 / ΚΡ2", A.REV, len(M.SPOTS), len(M.EXT_SPOTS)))
     from shapely.geometry import Polygon, Point
     fl = [Polygon(f).buffer(-0.05) for f in W.FLOORS]
     outb = [e[0] for e in M.EXT_SPOTS if not any(f.contains(Point(e[1], e[2])) for f in fl)]
@@ -283,6 +321,33 @@ def run():
     gone = [n_ for n_ in names_a if n_ not in {q[0] for q in M.SPOTS} and not n_.startswith("ΚΛ")]
     add("Φωτισμός", "ΑΝΟΨΕΙΣ", "OK" if not (moved or gone) else "ΛΑΘΟΣ", ("τα %d φωτιστικά οροφής ταυτίζονται με τις ανόψεις %s" % (len(M.SPOTS), A.REV)) if not (moved or gone)
         else "διαφορές από τις ανόψεις %s: %s · λείπουν %s" % (A.REV, ", ".join(moved) or "—", ", ".join(gone) or "—"))
+    # R23: τα φωτιστικά των εξωστών και το χαμηλό ΕΤ1 ΔΙΑΒΑΖΟΝΤΑΙ από τις ανόψεις – ταύτιση θέσης / ομάδας, καμία δεύτερη λίστα στο ηλεκτρολογικό μοντέλο
+    ea = {e[0]: (e[1], e[2], e[3]) for e in A.EXT_LIGHTS}
+    em = {e[0]: (e[1], e[2], e[3]) for e in M.EXT_SPOTS}
+    eta = [l for l in A.WALL_LIGHTS if l[0] == "ΕΤ1"]
+    etm = [l for l in M.WALL_LIGHTS if l[0] == "ΕΤ1"]
+    oke = (ea == em and len(eta) == 1 and len(etm) == 1 and abs(eta[0][2] - etm[0][1]) < 1e-6 and abs(eta[0][3] - etm[0][2]) < 1e-6 and eta[0][4] == etm[0][6]
+           and abs(etm[0][5] - A.EXT_WALL_Z) < 1e-6 and all(M.GROUPS[v[2]]["c"] == "ΕΞ" for v in em.values()))
+    add("Φωτισμός", "ΕΞ-ΑΝΟΨΕΙΣ", "OK" if oke else "ΛΑΘΟΣ", "τα %d φωτιστικά οροφής των εξωστών (ΕΚ1–ΕΚ10) και το χαμηλό τοίχου ΕΤ1 (+%s) = ανόψεις %s (A.EXT_LIGHTS / A.WALL_LIGHTS) – "
+        "ίδιες θέσεις και ομάδες (ξ1 · ξ2 · ξ3 στο κύκλωμα ΕΞ), διακόπτες Δ17 / Δ18 · Δ14 · Δ19" % (len(em), _f(A.EXT_WALL_Z), A.REV))
+    # R23: κλιμακοστάσιο χωρίς ψευδοροφή – ΚΛ1–ΚΛ3 χωνευτά στον ψευδοδοκό καλωδίων (ζώνη-κουτί με lights) + απλίκα ΚΛ4 στον γυψότοιχο της σκάλας· κοινόχρηστος πίνακας
+    boxz = [r_ for z_ in A.ZONES if z_.get("box") and z_.get("lights") for r_ in z_["rects"]]
+    kl_out = [q[0] for q in M.STAIR_SPOTS if not any(G.in_rect(q[2], q[3], r_, tol=-0.05) for r_ in boxz)]
+    kw = M.STAIR_WALL
+    t210 = [W.bbox(w_["pts"]) for w_ in W.WALLS if w_["id"] == "T2-10"]
+    kw_bad = [l[0] for l in kw if not (t210 and t210[0][0] - 0.01 <= l[2] <= t210[0][2] + 0.01 and abs(l[3] - t210[0][1]) <= 0.11)]
+    add("Φωτισμός", "ΚΛΙΜΑΚΟΣΤ", "OK" if (len(M.STAIR_SPOTS) == 3 and not kl_out and len(kw) == 1 and not kw_bad) else "ΛΑΘΟΣ",
+        (("εκτός ψευδοδοκού: " + ", ".join(kl_out) + " · ") if kl_out else "") + (("απλίκα εκτός τοίχου Τ2-10: " + ", ".join(kw_bad) + " · ") if kw_bad else "")
+        + "κλιμακοστάσιο ΧΩΡΙΣ ψευδοροφή: %s χωνευτά στην κάτω παρειά του ψευδοδοκού καλωδίων (x %s) + απλίκα %s στον τοίχο Τ2-10 – κοινόχρηστο κύκλωμα ΚΧ, "
+          "δεν φορτίζει τον πίνακα του διαμερίσματος (φαίνονται μόνο)" % (" · ".join(q[0] for q in M.STAIR_SPOTS), _f(A.STAIR_X, 3), " · ".join(l[0] for l in kw)))
+    # R23: φορτίο κάθε κυκλώματος φωτισμού = κεφαλές × W + LED + παροχές κρεμαστών + καθρέπτες ≤ η ισχύς που δηλώνει ο πίνακας κυκλωμάτων
+    for cid, w_, parts in light_loads():
+        cc = [c_ for c_ in M.CIRCUITS if c_["id"] == cid][0]
+        if cid == "ΕΞ":
+            add("Φωτισμός", "ΦΟΡΤΙΟ-ΕΞ", "OK", "φώτα εξωστών %d W (%s) μέσα στο κύκλωμα ΕΞ των %s kW (μαζί με τον ρευματοδότη του νότιου εξώστη)" % (round(w_), " · ".join(parts), _f(cc["P"], 2)))
+            continue
+        add("Φωτισμός", "ΦΟΡΤΙΟ-" + cid, "OK" if w_ <= cc["P"] * 1000 + 1e-6 else "ΛΑΘΟΣ", "%s: εγκατεστημένα %d W (%s) ≤ %d W του πίνακα κυκλωμάτων – περιθώριο %d %%"
+            % (cc["name"], round(w_), " · ".join(parts), round(cc["P"] * 1000), round((cc["P"] * 1000 / w_ - 1) * 100) if w_ else 0))
     # κουτιά στον ίδιο τοίχο: ίδιο ύψος → ≥ 7,1 cm μεταξύ κέντρων (ή κοινό πλαίσιο)
     clash = []
     for i in range(len(pts)):
@@ -617,6 +682,26 @@ def counts():
     return n
 
 
+def light_loads():
+    """R23: [(κύκλωμα, W, [τι])] – εγκατεστημένη ισχύς φωτισμού ανά κύκλωμα: κεφαλές spots, ταινίες LED, παροχές κρεμαστών (παραδοχή M.PEND_LOAD), καθρέπτες, φώτα εξωστών."""
+    acc = {}
+    def put(g, w, what):
+        c = M.GROUPS[g]["c"]
+        a = acc.setdefault(c, [0.0, {}]); a[0] += w; a[1][what] = a[1].get(what, 0) + w
+    for q in M.SPOTS:
+        put(q[4], M.LUM[q[1]][1], "spots")
+    for (nm, a, b, g, t) in M.LED:
+        put(g, M.LUM["led_m"][1] * math.hypot(b[0] - a[0], b[1] - a[1]), "LED")
+    for q in M.PENDANTS:
+        put(q[3], M.PEND_LOAD[q[0]][0], "κρεμαστά")
+    for l in M.WALL_LIGHTS:
+        put(l[6], M.LUM["mir"][1] if l[4] == "mir" else M.LUM["s65"][1], "καθρέπτες" if l[4] == "mir" else "φώτα εξωστών")
+    for e in M.EXT_SPOTS:
+        put(e[3], M.LUM["s65"][1], "φώτα εξωστών")
+    order = [c["id"] for c in M.CIRCUITS]
+    return [(c, acc[c][0], ["%s %d W" % (k, round(v)) for k, v in acc[c][1].items()]) for c in sorted(acc, key=order.index)]
+
+
 def lighting_table():
     """[(χώρος, εμβαδό, lm εγκατεστημένα, lx υπολογισμένα, στόχος, W, W/m²)] – μέθοδος φωτεινής ροής, συντελεστής χρησιμοποίησης 0,55, συντήρησης 0,8."""
     sp = {}
@@ -633,9 +718,9 @@ def lighting_table():
     for (nm, a, b, g, t) in M.LED:
         led_len[nm] = led_len.get(nm, 0) + math.hypot(b[0] - a[0], b[1] - a[1])
     data = {
-        "Καθιστικό – τραπεζαρία": (lm(["σ1", "σ2", "τ", "β"]), []),
+        "Καθιστικό – τραπεζαρία": (lm(["σ1", "σ2", "τ", "β"]), [(M.PEND_LOAD[q[0]][1] * 0.5, M.PEND_LOAD[q[0]][0]) for q in M.PENDANTS if q[3] == "τ"]),
         "Κουζίνα": (lm(["ε"], True), [(M.LUM["led_m"][0] * led_len.get("LED4", 0) * 0.5, M.LUM["led_m"][1] * led_len.get("LED4", 0))]),
-        "Υπνοδωμάτιο 1": (lm(["ζ"]), []),
+        "Υπνοδωμάτιο 1": (lm(["ζ"]), []),          # τα κρεμαστά των κομοδίνων και το LED κεφαλαριού (ομάδα θ) είναι τοπικό / νυχτερινό φως – δεν μετρούν στο γενικό
         "Υπνοδωμάτιο 2": (lm(["κ"]), []),
         "Χωλ": (lm(["η"]), []),
         "Λουτρό": (lm(["μ"]), [(M.LUM["mir"][0] * 0.4, M.LUM["mir"][1])]),

@@ -521,7 +521,7 @@ def ceiling_reach():
                 t = k / float(n); c = comp_at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
                 if c:
                     fed.add(c)
-    items = [(q[0], q[2], q[3]) for q in M.SPOTS] + [(q[0], q[2], q[3]) for q in M.DETECTORS] + [(q[0], q[1], q[2]) for q in M.MOTION] \
+    items = [(q[0], q[2], q[3]) for q in M.SPOTS] + [(q[0], q[1], q[2]) for q in M.PENDANTS] + [(q[0], q[2], q[3]) for q in M.DETECTORS] + [(q[0], q[1], q[2]) for q in M.MOTION] \
         + [(q[0], (q[1][0] + q[2][0]) / 2, (q[1][1] + q[2][1]) / 2) for q in M.LED if q[0] == "LED3"] + [(q[0] + " (παροχή)", q[1], q[2]) for q in M.FIXED_FREE if q[0] == "ΚΜ1"]
     bad = []; comps = {}
     for nm, x, y in items:
@@ -531,7 +531,7 @@ def ceiling_reach():
         comps.setdefault(c, []).append(nm)
     big = max(comps.values(), key=len) if comps else []
     oth = ["%s" % ", ".join(v) for k, v in comps.items() if v is not big and k in fed]
-    txt = "%d σημεία οροφής (spots, ανιχνευτές, LED κεφαλαριού, καναλάτη): όλα σε κενό οροφής όπου φτάνει διαδρομή · %d στο ενιαίο κενό που ενώνουν οι 5 οπές%s" % (
+    txt = "%d σημεία οροφής (spots, κρεμαστά, ανιχνευτές, LED κεφαλαριού, καναλάτη): όλα σε κενό οροφής όπου φτάνει διαδρομή · %d στο ενιαίο κενό που ενώνουν οι 5 οπές%s" % (
         len(items), len(big), (" · σε απομονωμένο κενό πίσω από δοκάρι, με δική τους διαδρομή: " + " · ".join(oth)) if oth else "")
     return [("ΤΑΒΑΝΙ", "ΛΑΘΟΣ" if bad else "OK", ("σημεία οροφής σε κενό όπου ΔΕΝ φτάνει καμία διαδρομή: " + ", ".join(bad)) if bad else txt)]
 
