@@ -149,6 +149,52 @@ def ac_outline(v):
         v.c.setDash([])
 
 
+COVE_C = (0.78, 0.42, 0.06)          # σκοτία (κρυφός φωτισμός + κρυφό στόμιο)
+COVE_F = (1.0, 0.94, 0.78)
+
+
+def cove_rect(cv):
+    a, b = sorted((cv["at"], cv["at"] + cv["into"] * cv["d"]))
+    return (a, cv["span"][0], b, cv["span"][1]) if cv["axis"] == "x" else (cv["span"][0], a, cv["span"][1], b)
+
+
+def cove_on(x0, y0, x1, y1):
+    """Η σκοτία (A.COVES) που βρίσκεται πάνω σε αυτή την ακμή ζωνών (ή None)."""
+    for cv in getattr(A, "COVES", []):
+        if cv["axis"] == "x" and abs(x0 - x1) < 1e-6 and abs(x0 - cv["at"]) < 0.012 and min(y1, cv["span"][1]) - max(y0, cv["span"][0]) > 0.3:
+            return cv
+        if cv["axis"] == "y" and abs(y0 - y1) < 1e-6 and abs(y0 - cv["at"]) < 0.012 and min(x1, cv["span"][1]) - max(x0, cv["span"][0]) > 0.3:
+            return cv
+    return None
+
+
+def coves(v, c, label=True):
+    """Σκοτία στο κούτελο της χαμήλωσης (12/12/2026): λωρίδα πίσω από την όψη του κούτελου, διακεκομμένη – είναι ΠΑΝΩ από τη χαμηλή οροφή, ανοιχτή προς τον ψηλό χώρο."""
+    for cv in getattr(A, "COVES", []):
+        r = cove_rect(cv)
+        v.rect(*r, fill=COVE_F)
+        v.hatch([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], 0.045, 45, COVE_C, 0.3)
+        c.setDash([2.2, 1.2]); v.rect(*r, stroke=COVE_C, lw=0.6); c.setDash([])
+        if label and cv.get("lab_at"):
+            lx, ly, lr = cv["lab_at"]
+            v.text(lx, ly, cv["label"], size=4.2, rot=lr, color=COVE_C, font="Inter-SemiBold", bg=True)
+
+
+def pockets(v):
+    """Εσοχές κουρτινών στα φύλλα κλιματισμού / φωτισμού (για συντονισμό – εκεί δεν υπάρχει γυψοσανίδα)."""
+    for cu in A.CURTAINS:
+        if not cu.get("rail"):
+            v.rect(*cu["rect"], fill=POCKET_F, stroke=(0.35, 0.42, 0.50), lw=0.4)
+
+
+def _cove_legend(c_, x, y):
+    c_.setFillColorRGB(*COVE_F); c_.rect(x - 7, y - 2.2, 14, 4.4, stroke=0, fill=1)
+    c_.setStrokeColorRGB(*COVE_C); c_.setLineWidth(0.3)
+    for k_ in range(-6, 7, 3):
+        c_.line(x + k_ - 2.2, y - 2.2, x + k_ + 2.2, y + 2.2)
+    c_.setStrokeColorRGB(*COVE_C); c_.setLineWidth(0.6); c_.setDash([2.2, 1.2]); c_.rect(x - 7, y - 2.2, 14, 4.4, stroke=1, fill=0); c_.setDash([]); c_.setLineWidth(0.5)
+
+
 def boxes(v, label=False):
     """Κανάλια γυψοσανίδας για κατακόρυφους σωλήνες (A.BOXES – Β1 R21: κανάλι γωνίας ΚΓ της ΚΜ1)."""
     for bx in getattr(A, "BOXES", []):
@@ -671,6 +717,7 @@ def sheet_levels(c, no="ΑΝ-01"):
     for cu in A.CURTAINS:             # εσοχές κουρτινών (όπου υπάρχουν): η γυψοσανίδα σταματά – ανοιχτό ως την πλάκα
         if not cu.get("rail"):
             v.rect(*cu["rect"], fill=POCKET_F, stroke=(0.35, 0.42, 0.50), lw=0.5)
+    coves(v, c, label=False)
     slope_lines(v, labels=False)
     steps, free = zone_edges()
     for x0, y0, x1, y1 in free:
@@ -702,6 +749,8 @@ def sheet_levels(c, no="ΑΝ-01"):
         x0, y0, x1, y1 = cu["rect"]
         vert = (y1 - y0) > (x1 - x0)
         lab = "εσοχή κουρτίνας %d×%d – χωρίς γυψοσανίδα" % (round(cu["width"] * 100), round(cu["depth"] * 100))
+        if max(x1 - x0, y1 - y0) < 1.75:          # κοντή εσοχή: σύντομη ετικέτα (το «χωρίς γυψοσανίδα» το λέει το υπόμνημα)
+            lab = "εσοχή κουρτίνας %d×%d" % (round(cu["width"] * 100), round(cu["depth"] * 100))
         if "lab_at" in cu:
             lx, ly, lr = cu["lab_at"]
             v.text(lx, ly, lab, size=4.2, rot=lr, color=(0.25, 0.35, 0.50), font="Inter-Medium", bg=True)
@@ -715,6 +764,9 @@ def sheet_levels(c, no="ΑΝ-01"):
         if L < 0.85:
             continue
         txt = "μετώπη %d cm" % round((hi - lo) * 100)
+        _cv = cove_on(x0, y0, x1, y1)
+        if _cv:      # κούτελο με σκοτία: το κούτελο σταματά κάτω από την ψηλή οροφή
+            txt = "κούτελο %d cm + ΣΚΟΤΙΑ %d × %d cm (κρυφό LED · στόμιο)" % (round((hi - lo - _cv["h"]) * 100), round(_cv["h"] * 100), round(_cv["d"] * 100))
         mx, my = (x0 + x1) / 2 + nx * 0.085, (y0 + y1) / 2 + ny * 0.085
         rot = 90 if x0 == x1 else 0
         if v.free(v.text_rect(mx, my, txt, 4.0, "Inter-Medium", rot=rot), 0.01):
@@ -793,7 +845,11 @@ def sheet_levels(c, no="ΑΝ-01"):
         if not _unc and any(n_.startswith("ντουλάπα") for n_, r_ in A.TALL):
             items.append((lambda c_, x, y: None, "η ψευδοροφή συνεχίζει και ΠΑΝΩ ΑΠΟ ΤΙΣ ΝΤΟΥΛΑΠΕΣ, ως τον τοίχο πίσω τους – οι ντουλάπες φτάνουν ως τη γυψοσανίδα"))
     if any(not cu.get("rail") for cu in A.CURTAINS):
-        items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
+        items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: το αλουμίνιο + 10 cm δεξιά / αριστερά – η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
+    if getattr(A, "COVES", []):
+        _cv = A.COVES[0]
+        items.append((_cove_legend, "ΣΚΟΤΙΑ στο κούτελο της χαμηλής οροφής: το κούτελο σταματά %d cm κάτω από την ψηλή οροφή, η ψηλή οροφή μπαίνει %d cm πίσω του – "
+                      "κρυφό LED + στόμιο κλιματισμού μέσα (βλ. λεπτομέρεια στις τομές)" % (round(_cv["h"] * 100), round(_cv["d"] * 100))))
     if getattr(A, "BEAMS", None):
         def _bm(c_, x, y):
             c_.setStrokeColorRGB(*BEAM); c_.setLineWidth(0.55); c_.setDash([5, 2]); c_.rect(x - 7, y - 3, 14, 6, stroke=1, fill=0); c_.setDash([]); c_.setLineWidth(0.5)
@@ -844,7 +900,9 @@ def sheet_an02(c, no="ΑΝ-02"):
     boxes(v)
     wall_unit_block(v, detailed=True)
     tall_marks(v)
+    pockets(v)
     ac_outline(v)
+    coves(v, c)
     for name, r in A.DUCTS:
         v.rect(*r, fill=BLUE_F, stroke=BLUE, lw=0.5)
     for name, r in A.RETURN_BOX:
@@ -985,6 +1043,8 @@ def sheet_an02(c, no="ΑΝ-02"):
                                         c_.setLineWidth(2), c_.line(x - 4, y - 3, x + 4, y - 3), c_.setLineWidth(0.5)), A.LEG_WALLUNIT))
     if getattr(A, "AC_OUTLINE", []):
         items.append((_ac_legend, A.LEG_AC_OUTLINE))
+    if getattr(A, "COVES", []):
+        items.append((_cove_legend, A.LEG_COVE))
     if A.DUCTS:
         items.append((_sw(BLUE_F, BLUE), "αεραγωγός / plenum προσαγωγής (μονωμένος, στο κενό)"))
     if "slot" in kinds:
@@ -1053,7 +1113,9 @@ def sheet_an03(c, no="ΑΝ-03"):
     roof_hatch(v)
     cables(v)
     tall_marks(v)
+    pockets(v)
     ac_outline(v)
+    coves(v, c, label=False)
     # ζώνες κάλυψης / απόστασης ανιχνευτών 0,50
     for did, kind, x, y, room in A.DETECTORS:
         c.setDash([1.5, 1.5]); v.circle(x, y, 0.50, stroke=(0.90, 0.55, 0.55), lw=0.4); c.setDash([])
@@ -1147,6 +1209,8 @@ def sheet_an03(c, no="ΑΝ-03"):
         items.append((lambda c_, x, y: (c_.setStrokeColorRGB(*ORANGE), c_.circle(x, y, 3.2), c_.setFillColorRGB(*ORANGE), c_.circle(x, y, 1.3, fill=1)), A.LEG_WALLLIGHT))
     if getattr(A, "AC_OUTLINE", []):
         items.append((_ac_legend, A.LEG_AC_OUTLINE))
+    if getattr(A, "COVES", []):
+        items.append((_cove_legend, A.LEG_COVE))
     if getattr(A, "SPLITS", []):
         items.append((lambda c_, x, y: (c_.setStrokeColorRGB(0.55, 0.65, 0.80), c_.rect(x - 5, y - 2, 10, 4)), "split τοίχου (για συντονισμό – βλ. φύλλο κλιματισμού)"))
     if getattr(A, "WALL_UNITS", []):

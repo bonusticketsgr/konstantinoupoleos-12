@@ -409,6 +409,12 @@ def run():
             else:       # μετώπη Α–Δ (ρίψη Β / Ν)
                 fy = y0 if ty < 0 else y1
                 front = [(x0 + k * (x1 - x0), fy + ty * 0.05) for k in (0.02, 0.5, 0.98)]
+            cv = next((c_ for c_ in getattr(A, "COVES", []) if c_["id"] == d.get("cove")), None)
+            if cv:      # R33: το slot στο ΒΑΘΟΣ σκοτίας – η «ακμή» είναι η όψη του κούτελου (cv["at"]), το slot cv["d"] πίσω της
+                if cv["axis"] == "x":
+                    front = [(cv["at"] - cv["into"] * 0.05, q[1]) for q in front]
+                else:
+                    front = [(q[0], cv["at"] - cv["into"] * 0.05) for q in front]
             zf = [zone_at(*q) for q in front]
             m = C.get("front_edge", 0.03)
             probs = []
@@ -421,15 +427,63 @@ def run():
                 hi = min(q["level"] for q in zf)
             face = hi - z["level"]
             lo_m, hi_m = d["z"][0] - z["level"], hi - d["z"][1]
+            if cv:      # μέσα στη σκοτία: κάτω άκρο ≥ κορυφή του κούτελου, πάνω άκρο ≤ ψηλή οροφή (περιθώριο 1 cm για το πλαίσιο)· πίσω από την όψη ακριβώς cv["d"]
+                m = C.get("cove_edge", 0.01)
+                lo_m, hi_m = d["z"][0] - (hi - cv["h"]), hi - d["z"][1]
+                back = (x0 if cv["axis"] == "x" else y0) - cv["at"]
+                if abs(back * cv["into"] - cv["d"]) > 0.005:
+                    probs.append("όχι στο βάθος της σκοτίας (%.2f)" % back)
+                a_, b_ = (y0, y1) if cv["axis"] == "x" else (x0, x1)
+                if a_ < cv["span"][0] - 1e-6 or b_ > cv["span"][1] + 1e-6:
+                    probs.append("έξω από το μήκος της σκοτίας")
             if not probs and (lo_m < m - 1e-6 or hi_m < m - 1e-6):
-                probs.append("δεν χωρά στη μετώπη")
+                probs.append("δεν χωρά στη μετώπη" if not cv else "δεν χωρά στη σχισμή της σκοτίας")
             if not any(_box(r).distance(_box(d["rect"])) < 0.03 for n_, r in A.DUCTS):
                 probs.append("χωρίς plenum πίσω του")
+            if cv:
+                add("ΣΤ-%s" % d["id"], "Κλιματισμός", "%s %s" % (d["id"], d["size"]),
+                    "γραμμικό slot στο ΒΑΘΟΣ της σκοτίας του κούτελου (ιδιοκτήτης 12/12) – φυσά μπροστά μέσα από τη σχισμή · περιθώριο ≥ %d mm" % round(m * 1000),
+                    "; ".join(probs) if probs else "κούτελο %d cm (%s → %s) + σχισμή %d cm ως %s · slot %s…%s, %d cm πίσω από την όψη · plenum πίσω του"
+                    % (round((face - cv["h"]) * 100), L(z["level"]), L(hi - cv["h"]), round(cv["h"] * 100), L(hi), L(d["z"][0]), L(d["z"][1]), round(cv["d"] * 100)),
+                    "ΑΠΟΚΛΙΣΗ" if probs else "OK")
+                continue
             add("ΣΤ-%s" % d["id"], "Κλιματισμός", "%s %s" % (d["id"], d["size"]),
                 "γραμμικό slot στη ΜΕΤΩΠΗ της χαμήλωσης – φυσά μπροστά, όχι κάτω (ιδιοκτήτης 18/11) · περιθώριο ≥ %d mm πάνω – κάτω" % round(m * 1000),
                 "; ".join(probs) if probs else "μετώπη %d cm (%s → %s) · slot %s…%s · %d mm κάτω, %d mm πάνω · plenum πίσω του"
                 % (round(face * 100), L(z["level"]), L(hi), L(d["z"][0]), L(d["z"][1]), round(lo_m * 1000), round(hi_m * 1000)),
                 "ΑΠΟΚΛΙΣΗ" if probs else "OK")
+
+    # ------------------------------------------------ 2β. σκοτίες (R33 – ιδιοκτήτης 12/12/2026: «κρυφό στο κούτελο του aircon και εκεί μέσα το slot»)
+    for cv in getattr(A, "COVES", []):
+        zlo, zhi = ZONES[cv["lo"]], ZONES[cv["hi"]]
+        probs = []
+        step = zhi["level"] - zlo["level"]
+        fascia = step - cv["h"]
+        if fascia < 0.06 - 1e-6:
+            probs.append("κούτελο %d cm < 6" % round(fascia * 100))
+        for k in range(9):
+            t = cv["span"][0] + (k + 0.5) * (cv["span"][1] - cv["span"][0]) / 9
+            p_lo = (cv["at"] + cv["into"] * 0.05, t) if cv["axis"] == "x" else (t, cv["at"] + cv["into"] * 0.05)
+            p_hi = (cv["at"] - cv["into"] * 0.05, t) if cv["axis"] == "x" else (t, cv["at"] - cv["into"] * 0.05)
+            a_, b_ = zone_at(*p_lo), zone_at(*p_hi)
+            if a_ is None or b_ is None or a_["id"] != cv["lo"] or b_["id"] != cv["hi"]:
+                probs.append("όχι πάνω στην ακμή %s / %s σε όλο το μήκος" % (cv["lo"], cv["hi"]))
+                break
+        c0, c1 = sorted((cv["at"], cv["at"] + cv["into"] * cv["d"]))
+        g = box(c0, cv["span"][0], c1, cv["span"][1]) if cv["axis"] == "x" else box(cv["span"][0], c0, cv["span"][1], c1)
+        for n2, r2 in [(u["id"], u["rect"]) for u in A.UNITS] + [(n_, r_) for n_, r_ in A.DUCTS]:
+            if g.intersection(_box(r2)).area > 1e-5:
+                probs.append("μέσα στη σκοτία: " + n2)
+        if cv.get("led") and not any(l_[0] == cv["led"] for l_ in A.LED):
+            probs.append("χωρίς ταινία LED")
+        if not any(d.get("cove") == cv["id"] for d in A.DIFFUSERS):
+            probs.append("χωρίς slot μέσα της")
+        add("ΣΚ-%s" % cv["id"], "Σκοτίες", "%s σκοτία στο κούτελο %s → %s, μήκος %s m" % (cv["id"], cv["lo"], cv["hi"],
+                                                                                 ("%.2f" % (cv["span"][1] - cv["span"][0])).replace(".", ",")),
+            "πάνω στην ακμή της χαμήλωσης · κούτελο ≥ 6 cm · ελεύθερη από μονάδα / plenum · ταινία LED + slot μέσα της",
+            "; ".join(probs) if probs else "κούτελο %d cm (%s → %s) · σχισμή %d cm × βάθος %d cm · %s στον πάτο · slot στο βάθος"
+            % (round(fascia * 100), L(zlo["level"]), L(zhi["level"] - cv["h"]), round(cv["h"] * 100), round(cv["d"] * 100), cv.get("led", "LED")),
+            "ΑΠΟΚΛΙΣΗ" if probs else "OK")
 
     # ------------------------------------------------ 3. spots (προδ. 3, 5)
     obstacles = [(h["id"], _box(h["rect"]), C["spot_hatch"]) for h in A.HATCHES] + \
@@ -658,7 +712,8 @@ def run():
         vert = (y1 - y0) > (x1 - x0)
         cov = (min(c["rect"][3], y1) - max(c["rect"][1], y0)) if vert else (min(c["rect"][2], x1) - max(c["rect"][0], x0))
         Lw = (y1 - y0) if vert else (x1 - x0)
-        full = cov >= Lw - 0.04
+        _rule = getattr(A, "CURTAIN_RULE", None)
+        full = cov >= Lw - (0.06 if _rule and _rule.get("stop", {}).get(c["id"]) else 0.04)      # εσοχή που σταματά σε δηλωμένο εμπόδιο (π.χ. κοινός ορθοστάτης): ως 5 cm πριν από το άκρο
         beam_hit = [b[0] for b in A.BEAMS if g.intersection(box(*b[2:])).area > 1e-5]
         zs = [zz for zz in ZONES.values() if zz["geom"].intersects(g) and not zz.get("exposed")]
         depth = min(slab_at(zz, (c["rect"][0] + c["rect"][2]) / 2, (c["rect"][1] + c["rect"][3]) / 2) - zz["level"] for zz in zs) if zs else 0
@@ -666,6 +721,17 @@ def run():
         if not full: probs.append("καλύπτει %.2f / %.2f" % (cov, Lw))
         if beam_hit: probs.append("δοκός μέσα στην εσοχή: " + ", ".join(beam_hit))
         if depth < c["depth"] - 1e-6: probs.append("βάθος %.2f" % depth)
+        rule = getattr(A, "CURTAIN_RULE", None)
+        if rule:      # R33 (ιδιοκτήτης 11–12/12): η εσοχή = το αλουμίνιο + 10 cm δεξιά / αριστερά (ή ως το εμπόδιο που δηλώνεται), πλάτος 20 cm
+            r_ = c["rect"]
+            lo_e, hi_e = ((y0 - r_[1]), (r_[3] - y1)) if vert else ((x0 - r_[0]), (r_[2] - x1))
+            stops = rule.get("stop", {}).get(c["id"], {})
+            for e_, k_ in ((lo_e, "lo"), (hi_e, "hi")):
+                if k_ in stops:
+                    if e_ > rule["ext"] + 0.006: probs.append("προεξέχει %.2f αντί ≤ %.2f" % (e_, rule["ext"]))
+                elif abs(e_ - rule["ext"]) > 0.006: probs.append("προεξέχει %.2f αντί %.2f" % (e_, rule["ext"]))
+            wd = (r_[2] - r_[0]) if vert else (r_[3] - r_[1])
+            if abs(wd - c["width"]) > 0.003 or c["width"] < rule["width"] - 1e-6: probs.append("πλάτος %.2f αντί %.2f" % (wd, c["width"]))
         add("ΚΡ-%s" % c["id"], "Κουρτίνες", "%s %s – %s · %d × %d cm · οδηγοί %s" % (c["id"], c["win"], c["room"], round(c["width"] * 100),
                                                                               round(c["depth"] * 100), c["rails"]),
             "όλο το άνοιγμα · ανοιχτή ως την πλάκα · καμία δοκός μέσα", "; ".join(probs) if probs else "πλήρης · βάθος %d cm" % round(depth * 100),

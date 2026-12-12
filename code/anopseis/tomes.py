@@ -185,6 +185,18 @@ class Cut:
             if iv:
                 self.units.append(dict(u=iv, id=u_["id"], h=u_.get("h", 0.29), bottom=u_.get("bottom", 2.29), kind="split"))
         self.solids = sorted(self.cols + [w["u"] for w in self.walls])
+        # σκοτίες στο κούτελο χαμηλής οροφής (12/12/2026): η τομή τις κόβει όταν είναι κάθετη στην ακμή τους
+        self.coves = []
+        for cv in getattr(A, "COVES", []):
+            if cv["axis"] != ax and cv["span"][0] - 1e-6 <= at <= cv["span"][1] + 1e-6 and span[0] < cv["at"] < span[1]:
+                slot = None
+                for d_ in getattr(A, "DIFFUSERS", []):
+                    if d_.get("cove") == cv["id"]:
+                        r_ = d_["rect"]
+                        lo_, hi_ = (r_[1], r_[3]) if cv["axis"] == "x" else (r_[0], r_[2])
+                        if lo_ - 1e-6 <= at <= hi_ + 1e-6:
+                            slot = tuple(d_["z"])
+                self.coves.append(dict(u=cv["at"], cv=cv, into=cv["into"], slot=slot))
 
     # ---- φέρων οργανισμός
     def slab_bot(self, u):
@@ -538,6 +550,10 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
             adj = nb is not None and abs((nb["u"][1] if end == a else nb["u"][0]) - end) < 0.004
             if adj:
                 if nb["level"] > L + 0.004:
+                    _cc = next((q for q in cut.coves if abs(q["u"] - end) < 0.006), None)
+                    if _cc:
+                        _draw_cove(sv, _cc, end, L, nb["level"], col, _board_col(nb["z"]) if not wall_mode else col, TH, wall_mode)
+                        continue
                     sv.rect(end - TH / 2, L, end + TH / 2, nb["level"] + TH, fill=col)
                     sv.line(end, L, end, nb["level"], color=col, lw=1.1 if not wall_mode else 0.7)
             else:
@@ -600,6 +616,31 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
             zc = (cut.slab_bot(m) + cut.slab_top(m)) / 2
             sv.text(m, zc, "πλάκα %s · κάτω παρειά %s" % (nm, fmt(cut.slab_bot(m))), size=4.2, color=DARK, bg=True)
     return cut, sv, ceils, wl
+
+
+LED_C = (0.95, 0.58, 0.05)           # ταινία LED
+SLOT_C = (0.20, 0.40, 0.75)          # πλαίσιο στομίου κλιματισμού
+
+
+def _draw_cove(sv, cc, end, L, hi, col_lo, col_hi, TH, wall_mode):
+    """Σκοτία στο κούτελο (12/12/2026): το κούτελο σταματά cv["h"] κάτω από την ψηλή οροφή· η ψηλή οροφή συνεχίζει cv["d"] πίσω του· πλάτη με το άνοιγμα του στομίου·
+    ταινία LED στον πάτο, πίσω από το κούτελο. end = u της όψης του κούτελου · L / hi = χαμηλή / ψηλή στάθμη."""
+    cv, sg = cc["cv"], cc["into"]
+    zf = hi - cv["h"]
+    ub = end + sg * cv["d"]
+    a_, b_ = sorted((end, ub))
+    lw = 1.1 if not wall_mode else 0.7
+    sv.rect(a_, L + TH, b_, hi, fill=(1, 1, 1))                                            # το εσωτερικό της σκοτίας = αέρας του χώρου
+    sv.rect(end - TH / 2, L, end + TH / 2, zf, fill=col_lo); sv.line(end, L, end, zf, color=col_lo, lw=lw)      # κούτελο
+    sv.rect(a_, hi, b_, hi + TH, fill=col_hi); sv.line(a_, hi, b_, hi, color=col_hi, lw=lw)                    # η ψηλή οροφή πάνω από τη σκοτία
+    z0, z1 = cc.get("slot") or (None, None)
+    for p_, q_ in ([(L + TH, hi + TH)] if z0 is None else [(L + TH, z0), (z1, hi + TH)]):
+        if q_ - p_ > 0.003:
+            sv.rect(ub - TH / 2, p_, ub + TH / 2, q_, fill=col_lo); sv.line(ub, p_, ub, q_, color=col_lo, lw=lw)   # πλάτη της σκοτίας
+    if z0 is not None:
+        sv.rect(ub - 0.012, z0, ub + 0.012, z1, fill=(0.86, 0.92, 0.98), stroke=SLOT_C, lw=0.45)                   # άνοιγμα / πλαίσιο του στομίου
+    X, Y = sv.P(end + sg * 0.032, L + TH + 0.012)
+    sv.c.setFillColorRGB(*LED_C); sv.c.circle(X, Y, 1.5, stroke=0, fill=1)                                         # ταινία LED
 
 
 def _pale(col, t=0.55):
@@ -673,6 +714,9 @@ def annotate(c, A, cut, sv, ceils, wl, mode="ceil"):
                 lo, hi = sorted((c0["level"], c1["level"]))
                 uu = c0["u"][1] + (0.07 if c1["level"] > c0["level"] else -0.07)       # από την πλευρά της ψηλότερης οροφής
                 txt = "μετώπη %s cm" % cm(hi - lo)
+                _cc = next((q for q in cut.coves if abs(q["u"] - c0["u"][1]) < 0.006), None)
+                if _cc:
+                    txt = "κούτελο %s cm + σκοτία %s × %s cm" % (cm(hi - lo - _cc["cv"]["h"]), cm(_cc["cv"]["h"]), cm(_cc["cv"]["d"]))
                 r = sv.text_rect(uu, lo - 0.02 - sv.tw(txt, 4.0) / 2, txt, 4.0, rot=90)
                 if sv.free(r, 0.01):
                     sv.text(uu, lo - 0.02 - sv.tw(txt, 4.0) / 2, txt, size=4.0, color=_board_col(c0["z"]), rot=90, bg=True)
@@ -882,6 +926,9 @@ def _legend(c, x, y, mode, A, w=150):
             "κωδικός τοίχου · ύψος τοίχου από την πλάκα του δαπέδου ως την κάτω παρειά πλάκας / δοκού")
     if getattr(A, "BEAMS", None) and (mode != "ceil" or not all(z.get("exposed") for z in A.ZONES)):
         row(sw(OVER_C, OVER_C), "φύλλο γυψοσανίδας του τοίχου που περνά ΜΠΡΟΣΤΑ από τη δοκό, ως την πλάκα (τοίχος / επένδυση περασιά με δοκό)")
+    if getattr(A, "COVES", []):
+        row(lambda X, Y: (c.setFillColorRGB(*LED_C), c.circle(X, Y, 2.2, stroke=0, fill=1)),
+            "σκοτία στο κούτελο της χαμηλής οροφής: κρυφή ταινία LED στον πάτο της, στόμιο κλιματισμού στο βάθος της" + (" – βλ. λεπτομέρεια" if mode == "ceil" else " (βλ. τεύχος ανόψεων)"))
     row(sw((0.93, 0.96, 1.0), WIN_C), "κούφωμα αλουμινίου πάνω στη γραμμή της τομής")
     row(ln(GREY, 0.4, [6, 2, 1.5, 2]), "γραμμή θραύσης – η πλάκα του δαπέδου συνεχίζει")
     return yy
@@ -1047,6 +1094,131 @@ def detail_over_beam(c, x, ytop, w=150):
     return yb
 
 
+# ------------------------------------------------------------------ λεπτομέρεια 1:5: σκοτία με κρυφό φωτισμό και το στόμιο του κλιματιστικού στο κούτελο
+COVE_K = 72 / 25.4 * 1000 / 5.0
+COVE_SHOW = (0.07, 0.19, 0.035, 0.04)     # πόσο φαίνεται: ψηλή οροφή πριν από το κούτελο · χαμηλή οροφή πίσω του · κάτω από τη χαμηλή στάθμη · πλάκα
+
+
+def _cove_data(A):
+    cv = A.COVES[0]
+    zlo = next(z for z in A.ZONES if z["id"] == cv["lo"]); zhi = next(z for z in A.ZONES if z["id"] == cv["hi"])
+    soff = A.SLABS[zlo["slab"]]
+    slot = next((d_ for d_ in A.DIFFUSERS if d_.get("cove") == cv["id"]), None)
+    return cv, zlo["level"], zhi["level"], soff, (tuple(slot["z"]) if slot else None)
+
+
+def cove_detail_h(A):
+    cv, L, hi, soff, slot = _cove_data(A)
+    return 26 + (soff + COVE_SHOW[3] - L + COVE_SHOW[2]) * COVE_K + 14 + 5 * 11
+
+
+def detail_cove(c, A, x, ytop, w=150):
+    """Λεπτομέρεια 1:5 της σκοτίας (Γιάννης 12/12/2026: «κρυφό στο κούτελο του aircon και εκεί μέσα το slot»). u = 0 η όψη του κούτελου, u > 0 μέσα στη χαμηλή ζώνη.
+    Επιστρέφει το y του κάτω άκρου."""
+    cv, L, hi, soff, slot = _cove_data(A)
+    k = COVE_K
+    ul, ur, zb_, zs_ = COVE_SHOW
+    d, h = cv["d"], cv["h"]
+    zf = hi - h
+    c.setFont("Inter-SemiBold", 6.4); c.setFillColorRGB(*DARK); c.drawString(x, ytop - 6, "ΛΕΠΤΟΜΕΡΕΙΑ 1:5 – ΣΚΟΤΙΑ ΣΤΟ ΚΟΥΤΕΛΟ")
+    c.setFont("Inter", 5.2); c.drawString(x, ytop - 14, "κρυφός φωτισμός + στόμιο κλιματισμού μέσα της")
+    xf = x + ul * k + 2
+    y0 = ytop - 26 - (soff + zs_ - L) * k            # σελίδα-y της χαμηλής στάθμης L
+    P = lambda u, z: (xf + u * k, y0 + (z - L) * k)
+    GYP = (0.86, 0.80, 0.68); STUD = (0.70, 0.70, 0.74)
+
+    def box(u0, z0, u1, z1, fill, stroke=DARK, lw=0.4):
+        X0, Y0 = P(u0, z0); X1, Y1 = P(u1, z1)
+        if fill:
+            c.setFillColorRGB(*fill)
+        c.setStrokeColorRGB(*stroke); c.setLineWidth(lw or 0.1); c.rect(X0, Y0, X1 - X0, Y1 - Y0, stroke=1 if lw else 0, fill=1 if fill else 0)
+    # πλάκα
+    X0, Y0 = P(-ul, soff); X1, Y1 = P(ur, soff + zs_)
+    c.setFillColorRGB(*CONC); c.rect(X0, Y0, X1 - X0, Y1 - Y0, stroke=0, fill=1)
+    c.saveState(); pth = c.beginPath(); pth.rect(X0, Y0, X1 - X0, Y1 - Y0); c.clipPath(pth, stroke=0, fill=0)
+    c.setStrokeColorRGB(*CONC_H); c.setLineWidth(0.25)
+    for i in range(-10, 70):
+        c.line(X0 + i * 3.4, Y0, X0 + i * 3.4 + (Y1 - Y0), Y1)
+    c.restoreState()
+    c.setStrokeColorRGB(*DARK); c.setLineWidth(0.8); c.line(X0, Y0, X1, Y0)
+    c.setFont("Inter-Medium", 4.4); c.setFillColorRGB(*DARK); c.drawCentredString((X0 + X1) / 2, (Y0 + Y1) / 2 - 1.5, "πλάκα · κάτω παρειά %s" % fmt(soff))
+    # plenum πίσω από το στόμιο (μονωμένο) – ως τη γραμμή θραύσης
+    if slot:
+        pz0 = L + TB + 0.012
+        box(d + TB + 0.006, pz0, ur, min(pz0 + 0.20, soff - 0.01), (0.90, 0.94, 0.99), SLOT_C, 0.4)
+        X, Y = P((d + TB + 0.006 + ur) / 2, pz0 + 0.035); c.setFont("Inter", 4.4); c.setFillColorRGB(*SLOT_C); c.drawCentredString(X, Y + 2, "plenum"); c.drawCentredString(X, Y - 4, "ΚΜ1")
+    # γυψοσανίδες
+    box(-ul, hi, d + TB, hi + TB, GYP)                      # ψηλή οροφή – συνεχίζει πάνω από τη σκοτία
+    box(0, L, ur, L + TB, GYP)                              # χαμηλή οροφή (πάτος της σκοτίας)
+    box(0, L + TB, TB, zf, GYP)                             # κούτελο
+    if slot:
+        box(d, L + TB, d + TB, slot[0], GYP); box(d, slot[1], d + TB, hi, GYP)       # πλάτη με το άνοιγμα του στομίου
+        box(d - 0.012, slot[0], d + TB + 0.018, slot[1], (0.80, 0.88, 0.97), SLOT_C, 0.5)      # πλαίσιο στομίου
+        zm = (slot[0] + slot[1]) / 2
+        c.setStrokeColorRGB(*SLOT_C); c.setLineWidth(0.4); c.line(*P(d - 0.012, zm), *P(d + TB + 0.018, zm))
+        for zz in ((slot[0] + zm) / 2, (zm + slot[1]) / 2):        # ο αέρας φυσά οριζόντια μέσα από τη σχισμή
+            Xa, Ya = P(d - 0.02, zz); Xb, Yb = P(-0.034, zz)
+            c.setLineWidth(0.5); c.line(Xa, Ya, Xb, Yb); c.line(Xb, Yb, Xb + 3.5, Yb + 1.8); c.line(Xb, Yb, Xb + 3.5, Yb - 1.8)
+    else:
+        box(d, L + TB, d + TB, hi, GYP)
+    # σκελετός (ενδεικτικά): γωνιά πίσω από το κούτελο και στην πλάτη
+    box(TB, L + TB, TB + 0.006, zf - 0.004, STUD, GREY, 0.25)
+    # ταινία LED σε προφίλ, στον πάτο πίσω από το κούτελο
+    box(TB + 0.012, L + TB, TB + 0.030, L + TB + 0.010, LED_C, (0.60, 0.35, 0.0), 0.3)
+    c.setStrokeColorRGB(*LED_C); c.setLineWidth(0.35); c.setDash([1.2, 1.2])
+    Xl, Yl = P(TB + 0.021, L + TB + 0.012)
+    for ang in (100, 125, 150):
+        c.line(Xl, Yl, Xl + 24 * math.cos(math.radians(ang)), Yl + 24 * math.sin(math.radians(ang)))
+    c.setDash([])
+    # γραμμές θραύσης
+    c.setStrokeColorRGB(*GREY); c.setLineWidth(0.35); c.setDash([5, 1.6, 1.2, 1.6])
+    c.line(*P(-ul, L - zb_ + 0.01), *P(-ul, soff + zs_)); c.line(*P(ur, L - zb_ + 0.01), *P(ur, soff + zs_)); c.setDash([])
+    # διαστάσεις: κούτελο · σχισμή (αριστερά του κούτελου) · βάθος (κάτω από τη χαμηλή οροφή)
+    c.setStrokeColorRGB(*DIMC); c.setFillColorRGB(*DIMC); c.setLineWidth(0.35)
+    xd = P(-0.052, 0)[0]
+    for z0_, z1_, t_ in ((L, zf, "κούτελο %s" % cm(zf - L)), (zf, hi, "σχισμή %s" % cm(h))):
+        Ya, Yb = P(0, z0_)[1], P(0, z1_)[1]
+        c.line(xd, Ya, xd, Yb)
+        for Yt in (Ya, Yb):
+            c.line(xd - 2.2, Yt - 2.2, xd + 2.2, Yt + 2.2); c.line(xd, Yt, P(0, 0)[0] - 1, Yt)
+        c.saveState(); c.translate(xd - 3, (Ya + Yb) / 2); c.rotate(90); c.setFont("Inter-Medium", 4.6); c.drawCentredString(0, 0, t_); c.restoreState()
+    yd = P(0, L - 0.018)[1]
+    Xa, Xb = P(0, 0)[0], P(d, 0)[0]
+    c.line(Xa, yd, Xb, yd)
+    for Xt in (Xa, Xb):
+        c.line(Xt - 2.2, yd - 2.2, Xt + 2.2, yd + 2.2); c.line(Xt, yd, Xt, P(0, L)[1] - 1)
+    c.setFont("Inter-Medium", 4.6); c.drawCentredString((Xa + Xb) / 2, yd - 6, "βάθος %s" % cm(d))
+    # στάθμες
+    c.setFillColorRGB(*DARK); c.setFont("Inter-Bold", 5.2)
+    X, Y = P(-ul + 0.004, hi + TB); c.drawString(X, Y + 3.5, "▼ %s" % fmt(hi))
+    X, Y = P(ur - 0.004, L); c.drawRightString(X, Y - 7, "▼ %s" % fmt(L))
+    c.setFont("Inter-Medium", 4.4); c.setFillColorRGB(*GREY)
+    X, Y = P(ur - 0.004, L); c.drawRightString(X, Y - 13, "χαμηλή οροφή")
+    # αριθμημένα στοιχεία
+    marks = [(1, P(TB / 2, (L + zf) / 2 + 0.012)), (2, P(d * 0.62, L + TB + 0.030)), (3, P(TB + 0.021, L + TB + 0.026))]
+    if slot:
+        marks.append((4, P(d + TB / 2 + 0.003, (slot[0] + slot[1]) / 2 + 0.024)))
+    marks.append((5, P(d * 0.5, hi + TB + 0.022)))
+    for num, (X, Y) in marks:
+        c.setFillColorRGB(1, 1, 1); c.setStrokeColorRGB(*SEC_C); c.setLineWidth(0.5); c.circle(X, Y, 3.6, stroke=1, fill=1)
+        c.setFillColorRGB(*SEC_C); c.setFont("Inter-Bold", 4.8); c.drawCentredString(X, Y - 1.7, str(num))
+    yb = P(0, L - zb_)[1] - 14
+    rows = [(1, "κούτελο %s cm: %s → %s" % (cm(zf - L), fmt(L), fmt(zf))),
+            (2, "σκοτία: σχισμή %s cm × βάθος %s cm, ως την οροφή %s" % (cm(h), cm(d), fmt(hi))),
+            (3, "ταινία LED 24 V σε προφίλ, στον πάτο πίσω από το κούτελο"),
+            (4, "στόμιο κλιματισμού στο βάθος, %s…%s – φυσά οριζόντια" % (fmt(slot[0]), fmt(slot[1])) if slot else "πλάτη της σκοτίας"),
+            (5, "η ψηλή οροφή συνεχίζει %s cm πάνω από τη σκοτία" % cm(d))]
+    for num, txt in rows:
+        c.setFillColorRGB(1, 1, 1); c.setStrokeColorRGB(*SEC_C); c.setLineWidth(0.5); c.circle(x + 5, yb + 1.6, 3.4, stroke=1, fill=1)
+        c.setFillColorRGB(*SEC_C); c.setFont("Inter-Bold", 4.6); c.drawCentredString(x + 5, yb, str(num))
+        c.setFont("Inter", 5.0); c.setFillColorRGB(*DARK)
+        lines = _wrap(txt, "Inter", 5.0, w - 14)
+        for j, l in enumerate(lines):
+            c.drawString(x + 13, yb - j * 6.4, l)
+        yb -= 6.4 * len(lines) + 3.2
+    return yb
+
+
 def _wrap(s, font, size, w):
     out, cur = [], ""
     for wd in s.split(" "):
@@ -1117,6 +1289,11 @@ def sheet_sections(c, A, no, specs, mode="ceil", total=None, theme=None, sub=Non
         if yl - 14 - DETAIL_H < 96:
             raise SystemExit("τομές %s: η λεπτομέρεια «φύλλο μπροστά από τη δοκό» δεν χωρά κάτω από το υπόμνημα (λείπουν %.0f pt)" % (no, 96 - (yl - 14 - DETAIL_H)))
         detail_over_beam(c, 1016, yl - 14)
+    if mode == "ceil" and getattr(A, "COVES", []) and any(Cut(A, sp).coves for sp in specs):      # λεπτομέρεια της σκοτίας κάτω από το υπόμνημα
+        _h = cove_detail_h(A)
+        if yl - 16 - _h < 96:
+            raise SystemExit("τομές %s: η λεπτομέρεια της σκοτίας δεν χωρά κάτω από το υπόμνημα (λείπουν %.0f pt)" % (no, 96 - (yl - 16 - _h)))
+        detail_cove(c, A, 1016, yl - 16)
     frame_and_title(c, no, theme or "ΤΥΠΙΚΕΣ ΤΟΜΕΣ", sub or "", floor or A.SHEET_FLOOR, base or A.BASE_TXT, "1:%d · A3" % sc,
                     rev or A.REV, date or A.DATE, total=total)
     return sc
