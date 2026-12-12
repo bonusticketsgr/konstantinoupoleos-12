@@ -845,7 +845,7 @@ def sheet_levels(c, no="ΑΝ-01"):
         if not _unc and any(n_.startswith("ντουλάπα") for n_, r_ in A.TALL):
             items.append((lambda c_, x, y: None, "η ψευδοροφή συνεχίζει και ΠΑΝΩ ΑΠΟ ΤΙΣ ΝΤΟΥΛΑΠΕΣ, ως τον τοίχο πίσω τους – οι ντουλάπες φτάνουν ως τη γυψοσανίδα"))
     if any(not cu.get("rail") for cu in A.CURTAINS):
-        items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: το αλουμίνιο + 10 cm δεξιά / αριστερά – η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
+        items.append((_sw(POCKET_F, (0.35, 0.42, 0.50)), "εσοχή κουρτίνας: το αλουμίνιο + " + str(int(round(getattr(A, "CURTAIN_RULE", {}).get("ext", 0.10) * 100))) + " cm δεξιά / αριστερά – η γυψοσανίδα σταματά, ανοιχτό ως την πλάκα"))
     if getattr(A, "COVES", []):
         _cv = A.COVES[0]
         items.append((_cove_legend, "ΣΚΟΤΙΑ στο κούτελο της χαμηλής οροφής: το κούτελο σταματά %d cm κάτω από την ψηλή οροφή, η ψηλή οροφή μπαίνει %d cm πίσω του – "

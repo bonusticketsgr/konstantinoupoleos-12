@@ -722,13 +722,14 @@ def run():
         if beam_hit: probs.append("δοκός μέσα στην εσοχή: " + ", ".join(beam_hit))
         if depth < c["depth"] - 1e-6: probs.append("βάθος %.2f" % depth)
         rule = getattr(A, "CURTAIN_RULE", None)
-        if rule:      # R33 (ιδιοκτήτης 11–12/12): η εσοχή = το αλουμίνιο + 10 cm δεξιά / αριστερά (ή ως το εμπόδιο που δηλώνεται), πλάτος 20 cm
+        if rule:      # R33 / R34 (ιδιοκτήτης 11–12/12): η εσοχή = το αλουμίνιο + CUR_X (30 cm από το R34· ήταν 10) δεξιά / αριστερά (ή ως το εμπόδιο που δηλώνεται), πλάτος 20 cm
             r_ = c["rect"]
             lo_e, hi_e = ((y0 - r_[1]), (r_[3] - y1)) if vert else ((x0 - r_[0]), (r_[2] - x1))
             stops = rule.get("stop", {}).get(c["id"], {})
             for e_, k_ in ((lo_e, "lo"), (hi_e, "hi")):
                 if k_ in stops:
-                    if e_ > rule["ext"] + 0.006: probs.append("προεξέχει %.2f αντί ≤ %.2f" % (e_, rule["ext"]))
+                    mx_ = stops.get(k_ + "_max", rule["ext"])      # R34: εμπόδιο λίγο πιο πέρα από τον κανόνα (π.χ. κούτελο 35 cm) – η εσοχή φτάνει ως αυτό, δεν μένει λωρίδα
+                    if e_ > mx_ + 0.006: probs.append("προεξέχει %.2f αντί ≤ %.2f" % (e_, mx_))
                 elif abs(e_ - rule["ext"]) > 0.006: probs.append("προεξέχει %.2f αντί %.2f" % (e_, rule["ext"]))
             wd = (r_[2] - r_[0]) if vert else (r_[3] - r_[1])
             if abs(wd - c["width"]) > 0.003 or c["width"] < rule["width"] - 1e-6: probs.append("πλάτος %.2f αντί %.2f" % (wd, c["width"]))
