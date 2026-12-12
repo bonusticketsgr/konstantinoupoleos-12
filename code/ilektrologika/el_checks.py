@@ -285,22 +285,35 @@ def run():
             st = "ΟΡΙΑΚΟ"
         add("Φωτισμός", nm, st, ("οροφή %s" % zz[0] if zz else "ΕΚΤΟΣ ζώνης ψευδοροφής") + ((" · πάνω σε " + ", ".join(bad)) if bad else "")
             + ((" · < 0,50 m από " + ", ".join(near)) if near else "") + (" · πάνω από μαξιλάρι" if pil else "") + ((" · " + edge[0] + " (θέση των ανόψεων %s)" % A.REV) if edge else ""))
-    close = [(a[0], b[0]) for i_, a in enumerate(M.SPOTS) for b in M.SPOTS[i_ + 1:] if math.hypot(a[2] - b[2], a[3] - b[3]) < 0.60]
-    add("Φωτισμός", "ΑΠΟΣΤ", "ΛΑΘΟΣ" if close else "OK", ("spots πιο κοντά από 0,60 m: %s" % close) if close else "κανένα ζεύγος spots πιο κοντά από 0,60 m")
-    # R23 – ΣΥΜ-ΚΑΘ: τα φωτιστικά του καθιστικού πάνω στις γραμμές του κανάβου των ανόψεων (σειρές A.ROW_* × στήλες A.LCOL ανά ίσο βήμα, μεσαία στήλη = άξονας συμμετρίας),
-    # τα διπλά στις ίδιες στήλες στη βόρεια και στη νότια σειρά, συμμετρικά στον άξονα
+    # R25: τα δύο ΔΙΠΛΑ πάνω από το τραπεζάκι (ίδια ομάδα, ηθελημένη συστάδα των ανόψεων R34) επιτρέπονται ως 0,45 m μεταξύ τους· όλα τα άλλα ζεύγη ≥ 0,60 m
+    def _dmin(a_, b_):
+        return 0.45 if (a_[1] == "t" and b_[1] == "t" and a_[4] == b_[4]) else 0.60
+    close = [(a[0], b[0]) for i_, a in enumerate(M.SPOTS) for b in M.SPOTS[i_ + 1:] if math.hypot(a[2] - b[2], a[3] - b[3]) < _dmin(a, b) - 1e-6]
+    add("Φωτισμός", "ΑΠΟΣΤ", "ΛΑΘΟΣ" if close else "OK", ("spots πιο κοντά από 0,60 m: %s" % close) if close else "κανένα ζεύγος spots πιο κοντά από 0,60 m (τα δύο διπλά του τραπεζακίου 0,50 m μεταξύ τους – συστάδα)")
+    # R25 – ΣΥΜ-ΚΑΘ (ανόψεις R34): τα ΜΟΝΑ του καθιστικού (σ1) σε όλους τους κόμβους του κανάβου των ανόψεων (δύο σειρές A.LROW × στήλες A.LCOL ανά ίσο βήμα, μεσαία στήλη = άξονας
+    # συμμετρίας)· τα ΔΙΠΛΑ (σ2) πάνω από το τραπεζάκι, στον μακρύ άξονά του, συμμετρικά στο κέντρο του (R23 / R24: διπλά στις σειρές των τοίχων)
     liv = [q for q in M.SPOTS if q[4] in ("σ1", "σ2")]
-    off = [q[0] for q in liv if min(abs(q[2] - x_) for x_ in M.LIV_X) > 0.006 or min(abs(q[3] - y_) for y_ in M.LIV_Y) > 0.006]
-    step = [round(b - a, 3) for a, b in zip(M.LIV_X, M.LIV_X[1:])]
+    sng = [q for q in liv if q[1] != "t"]
+    off = [q[0] for q in sng if min(abs(q[2] - x_) for x_ in M.LIV_X) > 0.006 or min(abs(q[3] - y_) for y_ in M.LIV_Y) > 0.006]
+    step = [round(b_ - a_, 3) for a_, b_ in zip(M.LIV_X, M.LIV_X[1:])]
     dbl = sorted((round(q[2], 3), round(q[3], 3)) for q in liv if q[1] == "t")
-    dbl_x = sorted(set(d_[0] for d_ in dbl)); dbl_y = sorted(set(d_[1] for d_ in dbl))
-    okl = (not off and len(set(step)) == 1 and abs(M.LIV_X[len(M.LIV_X) // 2] - M.LIV_SYM) < 0.006 and len(dbl) == len(dbl_x) * len(dbl_y)
-           and all(abs((a + b) / 2 - M.LIV_SYM) < 0.006 for a, b in zip(dbl_x, reversed(dbl_x))) and dbl_y == [round(M.LIV_Y[0], 3), round(M.LIV_Y[-1], 3)])
-    row_n = {y_: [q[0] for q in liv if abs(q[3] - y_) < 0.006] for y_ in M.LIV_Y}
-    add("Φωτισμός", "ΣΥΜ-ΚΑΘ", "OK" if okl else "ΛΑΘΟΣ", ("εκτός κανάβου: " + ", ".join(off) + " · " if off else "") + "καθιστικό: %d φωτιστικά πάνω στον κάναβο των ανόψεων – σειρές %s "
-        "(%s) × στήλες %s ανά %s m · τα %d διπλά στις στήλες %s της βόρειας και της νότιας σειράς, συμμετρικά (± %s) στη μεσαία στήλη %s"
-        % (len(liv), " / ".join(_f(y_) for y_ in M.LIV_Y), " · ".join("%d" % len(row_n[y_]) for y_ in M.LIV_Y), " · ".join(_f(x_) for x_ in M.LIV_X), _f(step[0]), len(dbl),
-           " / ".join(_f(x_) for x_ in dbl_x), _f((dbl_x[-1] - dbl_x[0]) / 2), _f(M.LIV_SYM)))
+    cx_, cy_, dx_ = M.LIV_TWIN
+    full = len(sng) == len(M.LIV_X) * len(M.LIV_Y) and len(set((round(q[2], 3), round(q[3], 3)) for q in sng)) == len(sng)
+    okd = (len(dbl) == 2 and all(abs(d_[1] - cy_) < 0.006 for d_ in dbl) and abs(dbl[0][0] - (cx_ - dx_)) < 0.006 and abs(dbl[1][0] - (cx_ + dx_)) < 0.006
+           and all(q[4] == "σ2" for q in liv if q[1] == "t") and all(q[4] == "σ1" for q in sng))
+    okl = not off and full and len(set(step)) == 1 and abs(M.LIV_X[len(M.LIV_X) // 2] - M.LIV_SYM) < 0.006 and okd
+    row_n = {y_: [q[0] for q in sng if abs(q[3] - y_) < 0.006] for y_ in M.LIV_Y}
+    add("Φωτισμός", "ΣΥΜ-ΚΑΘ", "OK" if okl else "ΛΑΘΟΣ", ("εκτός κανάβου: " + ", ".join(off) + " · " if off else "") + "καθιστικό: %d μονά σε δύο παράλληλες σειρές %s "
+        "(%s) × στήλες %s ανά %s m – ομάδα σ1 · %d διπλά πάνω από το τραπεζάκι (κέντρο %s · %s, ± %s) – ομάδα σ2, δικό τους άναμμα"
+        % (len(sng), " / ".join(_f(y_) for y_ in M.LIV_Y), " · ".join("%d" % len(row_n[y_]) for y_ in M.LIV_Y), " · ".join(_f(x_) for x_ in M.LIV_X), _f(step[0]), len(dbl),
+           _f(cx_), _f(cy_), _f(dx_)))
+    # R25 – ΣΚΗΝΕΣ: ο γενικός φωτισμός του καθιστικού (σ1) μόνος του ≥ 90 lx (μέθοδος φωτεινής ροής, UF 0,55 · MF 0,8)· το σ2 είναι τοπικός φωτισμός του τραπεζακίου (ιδιοκτήτης 12/12)
+    _area = [r_[1] for r_ in M.ROOMS_LIGHT if r_[0].startswith("Καθιστικό")][0]
+    lx1 = sum(M.LUM[q[1]][0] for q in liv if q[4] == "σ1") * 0.55 * 0.8 / _area
+    lx2 = sum(M.LUM[q[1]][0] for q in liv if q[4] == "σ2") * 0.55 * 0.8 / _area
+    add("Φωτισμός", "ΣΚΗΝΕΣ", "OK" if lx1 >= 90 else "ΛΑΘΟΣ", "καθιστικό %s m²: σ1 (οι δύο σειρές, %d κεφαλές) μόνο του ≈ %d lx (≥ 90) · σ2 (τα διπλά του τραπεζακίου, %d κεφαλές) τοπικός φωτισμός "
+        "≈ %d lx μέσος – δικό του άναμμα με ρητή εντολή του ιδιοκτήτη (12/12), δεν ελέγχεται ως γενικός · όλα μαζί ≈ %d lx"
+        % (_f(_area, 1), sum(2 if q[1] == "t" else 1 for q in liv if q[4] == "σ1"), round(lx1), sum(2 if q[1] == "t" else 1 for q in liv if q[4] == "σ2"), round(lx2), round(lx1 + lx2)))
     # κάναβοι υπνοδωματίων: κάθε spot της ομάδας σε κόμβο (στήλη × σειρά) του κανάβου των ανόψεων, όλοι οι κόμβοι γεμάτοι, ίσα βήματα
     for nm, grp, xs, ys, zid in (("ΚΑΝΑΒΟΣ-ΥΠ1", "ζ", M.B1_X, M.B1_Y, "Ζ7"), ("ΚΑΝΑΒΟΣ-ΥΠ2", "κ", M.B2_X, M.B2_Y, "Ζ10")):
         r = zbb[zid]
