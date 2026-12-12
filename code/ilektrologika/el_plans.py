@@ -209,18 +209,35 @@ def lights(v, labels=False, groups=False, faint=False):
         if labels and n in LED_LAB:                       # R24: ετικέτα κατά μήκος της ταινίας (κρυφό LED της σκοτίας)
             lx, ly, lr, ls = LED_LAB[n]
             D.halo_text(v, lx, ly, ls, size=4.0 * getattr(v, "t", 1.0), color=col, font="Inter-Medium", rot=lr)
+    if labels:
+        led_psu(v)
     for (n, x, y, g, t) in M.EXT_SPOTS:
         D.spot(v, x, y, "s65", col=col, lab=n if labels else None, lab_off=(0.0, -0.13))
     for l in M.WALL_LIGHTS:
         D.wall_light(v, l[1], l[2], l[3], col=col, kind=l[4], lab=l[0] if labels else None, lab_off=WL_LAB.get(l[0]))
     for e in M.EMERGENCY:
-        D.wall_dev(v, e[1], e[2], e[3], "Α", col=(0.15, 0.55, 0.25) if not faint else (0.6, 0.8, 0.65), lab=e[0] if labels else None)
+        D.wall_dev(v, e[1], e[2], e[3], "Α", col=(0.15, 0.55, 0.25) if not faint else (0.6, 0.8, 0.65), lab=e[0] if labels else None, lab_off=EM_LAB.get(e[0]))
     if groups:
         for g, x, y in GROUP_TAGS:
             X, Y = v.p(x, y)
             P.pill(X, Y, g, None, STAIRC if g == "ΚΧ" else LGT, "c", 5.6)
 
 
+def led_psu(v, at=None, lab=True):
+    """R24: το τροφοδοτικό 24 V του κρυφού LED6 (M.LED_PSU) – μικρό γεμάτο ορθογώνιο «ΤΡ» μέσα στο κενό της λωρίδας, κάτω από τη θυρίδα ΘΕ1."""
+    x, y = at or M.LED_PSU["at"]
+    if not D.vis(v, x, y):
+        return
+    k = getattr(v, "sym", 1.0); w, h = 0.085 * k, 0.05 * k
+    v.rect(x - w, y - h, x + w, y + h, fill=LGT, stroke=(1, 1, 1), lw=0.5)
+    X, Y = v.p(x, y)
+    ptext(X, Y, "ΤΡ", 3.7 * getattr(v, "t", 1.0), "Inter-Bold", (1, 1, 1), "c", 0, False)
+    if lab:
+        D.halo_text(v, x + PSU_LAB[0], y + PSU_LAB[1], "24 V", size=3.9 * getattr(v, "t", 1.0), color=LGT, font="Inter-Medium")
+
+
+EM_LAB = {"ΦΑ1": (-0.16, 0.17)}             # R24: κάτω από το σύμβολο – δυτικά του περνά η αλυσίδα διαστάσεων της βόρειας σειράς (y 5,50)
+PSU_LAB = (0.0, -0.105)                     # ετικέτα «24 V» πάνω από το σύμβολο του τροφοδοτικού
 STAIRC = (0.62, 0.62, 0.67)                 # φωτιστικά κλιμακοστασίου – κοινόχρηστος πίνακας
 LED_LAB = {"LED6": (8.225, 7.52, 90, "LED6 κρυφό στη σκοτία του κούτελου")}      # R24: (x, y, γωνία, κείμενο)
 SPOT_LAB = {}
@@ -388,7 +405,8 @@ def _leg():
     L["e_spot2"] = ("ΔΣ ΔΙΠΛΟ χωνευτό spot: ένα σώμα, 2 κεφαλές 36° ρυθμιζόμενες (2 × 9 W)", lambda v: D.spot(v, 0.21, 0, "t"))
     L["e_stairl"] = ("ΚΛ φωτιστικά κλιμακοστασίου (κοινόχρηστος πίνακας): ΚΛ1–ΚΛ3 χωνευτά στον ψευδοδοκό καλωδίων · ΚΛ4 απλίκα +2,10", lambda v: D.spot(v, 0.21, 0, col=STAIRC))
     L["e_track"] = ("Ράγα φωτισμού Ρ1 μαγνητική 48 V, χωνευτή, 2,40 m – πάνω από τον καναπέ", lambda v: D.track(v, (0.03, 0), (0.40, 0), heads=3))
-    L["e_led"] = ("Γραμμικό LED: κεφαλάρι Υπν.1 · κάτω από τα ντουλάπια κουζίνας · σκοτία λουτρού", lambda v: D.led_line(v, (0.03, 0), (0.40, 0)))
+    L["e_led"] = ("Γραμμικό LED: κεφαλάρι Υπν.1 · κάτω από τα ντουλάπια κουζίνας · σκοτία λουτρού · LED6 κρυφό στη σκοτία του κούτελου του κλιματιστικού", lambda v: D.led_line(v, (0.03, 0), (0.40, 0)))
+    L["e_psu"] = ("ΤΡ τροφοδοτικό 24 V του κρυφού LED6 – στο κενό της λωρίδας, κάτω από τη θυρίδα του κλιματιστικού", lambda v: led_psu(v, at=(0.21, 0), lab=False))
     L["e_ap"] = ("Απλίκα ανάγνωσης κομοδίνου, +1,15", lambda v: D.wall_light(v, 0.21, 0.06, "N"))
     L["e_mir"] = ("Παροχή καθρέπτη με φως, +1,90", lambda v: D.wall_light(v, 0.21, 0.06, "N", kind="mir"))
     L["e_ext"] = ("ΕΤ χαμηλό φωτιστικό τοίχου IP65, +0,55, έξω από τον τοίχο της TV (όπως το προοπτικό)", lambda v: D.wall_light(v, 0.21, 0.06, "N", kind="ext"))
