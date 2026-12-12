@@ -55,6 +55,11 @@ def bind(model):
             zones.append((z["id"], z["level"], round(SLAB_TOP - int(m.group(1)) / 100.0, 3) if m else SLAB_DEF, tuple(r)))
     _C["zones"] = zones
     _C["rec"] = [tuple(c["rect"]) for c in A.CURTAINS]
+    # R24: σκοτίες (ανόψεις A.COVES) – ίχνος, στάθμη πάτου (κάτω ζώνη), στάθμη «στέγης» (η ψηλή οροφή που μπαίνει μέσα στη χαμηλή ζώνη)
+    _lv = {z["id"]: z["level"] for z in A.ZONES}
+    _C["coves"] = [((min(c["at"], c["at"] + c["into"] * c["d"]), c["span"][0], max(c["at"], c["at"] + c["into"] * c["d"]), c["span"][1]) if c["axis"] == "x" else
+                    (c["span"][0], min(c["at"], c["at"] + c["into"] * c["d"]), c["span"][1], max(c["at"], c["at"] + c["into"] * c["d"])), _lv[c["lo"]], _lv[c["hi"]])
+                   for c in getattr(A, "COVES", [])]
     doors = []
     for (hx, hy), _, (jx, jy) in W.DOORS:
         horiz = abs(hy - jy) < 1e-6
@@ -183,6 +188,9 @@ def void_iv(x, y):
         sb = min([q for q in ((zn[1] if zn else None), (zh[2] if zh else None)) if q is not None])
     else:
         L, sb = zh[1], zh[2]
+    for cr, clo, chi in _C.get("coves", []):          # R24: μέσα στο ίχνος σκοτίας το «ταβάνι» είναι η στέγη της (η ψηλή οροφή) – από κάτω της η σκοτία είναι ανοιχτή προς τον χώρο
+        if G.in_rect(x, y, cr, tol=-0.002):
+            L = max(L, chi)
     b = over(x, y)
     top = sb
     if b:
@@ -275,8 +283,20 @@ def _ext(x, y, z):
     return "μέσα σε κολόνα" if col_at(x, y) else None
 
 
-MEDIA = {"void": _void, "wall": _wall, "header": _header, "brick": _brick, "furn": _furn, "floor": _floor, "hole": _hole, "shaft": _shaft, "ext": _ext}
-MED_TXT = {"void": "κενό οροφής", "wall": "μέσα σε τοίχο", "header": "υπέρθυρο", "brick": "τούβλο", "furn": "έπιπλο", "floor": "δάπεδο", "hole": "οπή", "shaft": "shaft", "ext": "έξω"}
+def _cove(x, y, z):
+    """R24: μέσα σε σκοτία της ψευδοροφής (ανόψεις A.COVES) – από τον πάτο της ως τη στέγη της (το καλώδιο της ταινίας LED περνά τη στέγη και κάθεται στον πάτο)."""
+    for cr, clo, chi in _C.get("coves", []):
+        if G.in_rect(x, y, cr, tol=0.004):
+            if z < clo + BOARD - 0.002:
+                return "κάτω από τον πάτο της σκοτίας (+%.2f)" % clo
+            if z > chi + BOARD + R + 0.03:
+                return "πάνω από τη στέγη της σκοτίας (+%.2f) – εκεί είναι κενό οροφής" % chi
+            return None
+    return "εκτός σκοτίας"
+
+
+MEDIA = {"void": _void, "wall": _wall, "header": _header, "brick": _brick, "furn": _furn, "floor": _floor, "hole": _hole, "shaft": _shaft, "ext": _ext, "cove": _cove}
+MED_TXT = {"void": "κενό οροφής", "wall": "μέσα σε τοίχο", "header": "υπέρθυρο", "brick": "τούβλο", "furn": "έπιπλο", "floor": "δάπεδο", "hole": "οπή", "shaft": "shaft", "ext": "έξω", "cove": "σκοτία"}
 
 
 def ok(p, med):

@@ -261,8 +261,16 @@ def run():
     det = [(d[0], d[2], d[3]) for d in M.DETECTORS] + [(m[0], m[1], m[2]) for m in M.MOTION]
     beds = [(e[1], e[2], e[3], e[4], e[5]) for e in W.EQUIP if e[0] == "bed"]
     pts_l = [(q[0], q[2], q[3]) for q in M.SPOTS] + [(q[0], q[1], q[2]) for q in M.PENDANTS]
+    # R24: οι ζώνες των ανόψεων R33 είναι κομμένες γύρω από τις εσοχές κουρτινών (πολλά ορθογώνια ανά ζώνη) → «10 cm μέσα στη ζώνη» μετριέται στην ΕΝΩΣΗ των ορθογωνίων της
+    from shapely.geometry import box as _sbox, Point as _SPt
+    from shapely.ops import unary_union as _uu
+    zgeo = {}
+    for zid, r, lv in zones:
+        zgeo.setdefault(zid, []).append(_sbox(*r))
+    zin = {zid: _uu(v).buffer(-0.10) for zid, v in zgeo.items()}
+    zbb = {zid: _uu(v).bounds for zid, v in zgeo.items()}
     for nm, x, y in pts_l:
-        zz = [zid for zid, r, lv in zones if G.in_rect(x, y, r, tol=-0.10)]
+        zz = [zid for zid, g_ in zin.items() if g_.contains(_SPt(x, y))]
         bad = [bid for bid, r in block + tall if G.in_rect(x, y, r, tol=0.08)]
         near = [did for did, dx, dy in det if math.hypot(x - dx, y - dy) < 0.50]
         pil, edge = [], []
@@ -295,7 +303,7 @@ def run():
            " / ".join(_f(x_) for x_ in dbl_x), _f((dbl_x[-1] - dbl_x[0]) / 2), _f(M.LIV_SYM)))
     # κάναβοι υπνοδωματίων: κάθε spot της ομάδας σε κόμβο (στήλη × σειρά) του κανάβου των ανόψεων, όλοι οι κόμβοι γεμάτοι, ίσα βήματα
     for nm, grp, xs, ys, zid in (("ΚΑΝΑΒΟΣ-ΥΠ1", "ζ", M.B1_X, M.B1_Y, "Ζ7"), ("ΚΑΝΑΒΟΣ-ΥΠ2", "κ", M.B2_X, M.B2_Y, "Ζ10")):
-        r = [r_ for z_, r_, lv in zones if z_ == zid][0]
+        r = zbb[zid]
         got = sorted((round(q[2], 3), round(q[3], 3)) for q in M.SPOTS if q[4] == grp)
         want = sorted((round(x_, 3), round(y_, 3)) for x_ in xs for y_ in ys)
         sx = set(round(b - a, 3) for a, b in zip(xs, xs[1:])); sy = set(round(b - a, 3) for a, b in zip(ys, ys[1:]))

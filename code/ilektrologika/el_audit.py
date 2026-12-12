@@ -15,7 +15,8 @@
   ΠΑΤΩΜΑ     στο πάτωμα μόνο τα δύο εγκεκριμένα κομμάτια (τοίχος TV · ΒΔ γωνία σαλονιού)
   ΟΠΕΣ       κάθε οπή στη μέση του ύψους του δοκαριού της, κάποια διαδρομή περνά από αυτήν, πλήρωση ≤ 60 %
   ΑΣΘΕΝΗ     ο κορμός των ασθενών ≥ 10 cm από τους κορμούς των ισχυρών όπου τρέχουν παράλληλα (εκτός από τα στόμια των κοινών χιτωνίων)
-  ΕΜΠΟΔΙΑ    καμία δέσμη πάνω από χωνευτό φωτιστικό σε ρηχό κενό, ούτε μέσα από το μηχάνημα της λωρίδας
+  ΕΜΠΟΔΙΑ    καμία δέσμη πάνω από χωνευτό φωτιστικό σε ρηχό κενό, ούτε μέσα από το μηχάνημα της λωρίδας · R24: ούτε μέσα από το plenum της ΚΜ1 (μόνο πάνω του),
+             ούτε μέσα σε ΕΣΟΧΗ ΚΟΥΡΤΙΝΑΣ (ανοιχτή ως την πλάκα – δεν είναι κενό ψευδοροφής), ούτε μέσα στη ΣΚΟΤΙΑ του κούτελου (μόνο πάνω από τη «στέγη» της – εκτός από το καλώδιο της ταινίας LED)
   ΣΧΕΔΙΟ     ό,τι σχεδιάζεται στα φύλλα περασμάτων (el_sheets.plan_paths) είναι υποσύνολο των ελεγμένων διαδρομών, ξεκινά από σχεδιασμένη διαδρομή και καταλήγει
              σε σχεδιασμένο σημείο (καμία «ορφανή» γραμμή)
 
@@ -118,6 +119,18 @@ def bind(model):
         holes.append(dict(id=h["id"], x=h["x"], y=h["y"], horiz=(br[2] - br[0]) > (br[3] - br[1]), br=br, z=soff + hh / 2.0, rin=M.hole_in(h) / 2.0, kind=h["kind"], beam=nm))
     G["holes"] = holes
     G["units"] = [(u["id"], tuple(u["rect"])) for u in A.UNITS]
+    # R24: εσοχές κουρτινών (ανοιχτές ως την πλάκα) · σκοτίες (ίχνος, στάθμη πάτου = χαμηλή ζώνη, στάθμη στέγης = ψηλή ζώνη) · plenum / αεραγωγοί (ίχνος, ύψος από το όνομα «…×200»)
+    G["rec"] = [(c["id"], tuple(c["rect"]), c.get("win", "")) for c in A.CURTAINS]
+    lv = {z["id"]: z["level"] for z in A.ZONES}
+    G["coves"] = []
+    for c in getattr(A, "COVES", []):
+        a0, a1 = sorted((c["at"], c["at"] + c["into"] * c["d"]))
+        r = (a0, c["span"][0], a1, c["span"][1]) if c["axis"] == "x" else (c["span"][0], a0, c["span"][1], a1)
+        G["coves"].append((c["id"], r, lv[c["lo"]], lv[c["hi"]]))
+    G["ducts"] = []
+    for nm, r in A.DUCTS:
+        m = re.search(r"(\d+)×(\d+)", nm)
+        G["ducts"].append((nm, tuple(r), (int(m.group(2)) / 1000.0) if m else 0.20))
 
 
 def conc_at(x, y, tol=-0.002):
@@ -201,6 +214,9 @@ def _m_void(x, y, z):
     w = walls_at(x, y, -0.002, BRICK)
     if w:
         return "κενό ψευδοροφής μέσα από τούβλο (%s)" % gr(w[0][0])
+    for cid, r, win in G["rec"]:                       # R24: εσοχή κουρτίνας = ανοιχτή ως την πλάκα – εκεί ΔΕΝ υπάρχει κενό ψευδοροφής, ό,τι περάσει φαίνεται
+        if _in(r, x, y, -0.004):
+            return "μέσα στην εσοχή κουρτίνας %s (%s) – ανοιχτή ως την πλάκα, δεν είναι κενό ψευδοροφής" % (cid, win)
     zn = zone_at(x, y)
     head = bool(walls_at(x, y, 0.006, STUD)) or door_at(x, y, 0.006)
     if zn is None or head:
@@ -210,6 +226,11 @@ def _m_void(x, y, z):
         lv = min([q[1] for q in nb] + ([zn[1]] if zn else [])); sb = min([q[2] for q in nb] + ([zn[2]] if zn else []))
     else:
         lv, sb = zn[1], zn[2]
+    cov = [c for c in G["coves"] if _in(c[1], x, y, -0.002)]
+    if cov:                                             # R24: μέσα στο ίχνος σκοτίας το «ταβάνι» είναι η στέγη της (η ψηλή οροφή) – από κάτω της η σκοτία είναι ανοιχτή προς τον χώρο
+        if z < cov[0][3] + BOARD + RC - 0.002:
+            return "μέσα στη σκοτία %s (ανοιχτή προς τον χώρο) – καλώδια μόνο πάνω από τη στέγη της (+%s)" % (cov[0][0], f(cov[0][3]))
+        lv = max(lv, cov[0][3])
     bs = beams_over(x, y)
     top, what = sb, "της πλάκας"
     if bs:
@@ -295,8 +316,20 @@ def _m_ext(x, y, z):
     return None if z <= 2.76 else "πάνω από το ταβάνι του εξώστη"
 
 
-MED = {"void": _m_void, "wall": _m_wall, "header": _m_header, "brick": _m_brick, "furn": _m_furn, "floor": _m_floor, "hole": _m_hole, "shaft": _m_shaft, "ext": _m_ext}
-MED_TXT = {"void": "κενό ψευδοροφής", "wall": "τοίχος γυψοσανίδας", "header": "υπέρθυρο", "brick": "τούβλο", "furn": "ντουλάπα", "floor": "πάτωμα", "hole": "οπή", "shaft": "shaft", "ext": "έξω"}
+def _m_cove(x, y, z):
+    """R24: μέσα σε σκοτία (μόνο το καλώδιο της ταινίας LED της): από τον πάτο της ως λίγο πάνω από τη στέγη της (εκεί περνά τη γυψοσανίδα της στέγης)."""
+    for cid, r, lo, hi in G["coves"]:
+        if _in(r, x, y, 0.004):
+            if z < lo + BOARD - 0.002:
+                return "κάτω από τον πάτο της σκοτίας %s (+%s)" % (cid, f(lo))
+            if z > hi + BOARD + RC + 0.03:
+                return "πάνω από τη στέγη της σκοτίας %s (+%s) – εκεί είναι κενό ψευδοροφής" % (cid, f(hi))
+            return None
+    return "εκτός σκοτίας"
+
+
+MED = {"void": _m_void, "wall": _m_wall, "header": _m_header, "brick": _m_brick, "furn": _m_furn, "floor": _m_floor, "hole": _m_hole, "shaft": _m_shaft, "ext": _m_ext, "cove": _m_cove}
+MED_TXT = {"void": "κενό ψευδοροφής", "wall": "τοίχος γυψοσανίδας", "header": "υπέρθυρο", "brick": "τούβλο", "furn": "ντουλάπα", "floor": "πάτωμα", "hole": "οπή", "shaft": "shaft", "ext": "έξω", "cove": "σκοτία"}
 
 
 def point_ok(p, med, hvac=False):
@@ -740,6 +773,68 @@ def run():
     clash = sorted(set(clash))
     res.append(("ΕΜΠΟΔΙΑ", "ΜΗΧΑΝΗΜΑ", "ΛΑΘΟΣ" if clash else "OK", ("δέσμη μέσα / κολλητά στο μηχάνημα της λωρίδας: " + " · ".join(clash[:4])) if clash else
                 "οι κορμοί περνούν δίπλα στην καναλάτη ΚΜ1 μέσα στο διάκενο των 10 cm προς τον τοίχο της εισόδου, ≥ 3 cm από το μηχάνημα"))
+    # R24 – PLENUM: το κανάλι-plenum της ΚΜ1 γεμίζει το κενό της λωρίδας από τη γυψοσανίδα ως το ύψος του· οι δέσμες περνούν ΜΟΝΟ πάνω του
+    clash = []; over_d = set()
+    for nm, r, dh in G["ducts"]:
+        zn = zone_at((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+        ztop = (zn[1] if zn else 2.48) + BOARD + dh
+        for k, i, pts, hv in paths:
+            for a, b in zip(pts, pts[1:]):
+                m = a[3][0] if isinstance(a[3], (tuple, list)) else a[3]
+                if m != "void":
+                    continue
+                L = math.sqrt(sum((b[j] - a[j]) ** 2 for j in range(3))); n_ = max(1, int(L / 0.02))
+                for s_ in range(n_ + 1):
+                    tt = s_ / float(n_); p = tuple(a[j] + (b[j] - a[j]) * tt for j in range(3))
+                    if _in(r, p[0], p[1], -0.002):
+                        if p[2] < ztop + RC - 0.002:
+                            clash.append("%s %s μέσα στο plenum (στο %s / %s, +%s < +%s)" % (k.lower(), i, f(p[0]), f(p[1]), f(p[2]), f(ztop + RC)))
+                        else:
+                            over_d.add("%s %s" % (k.lower(), i))
+                        break
+    clash = sorted(set(clash))
+    if G["ducts"]:
+        res.append(("ΕΜΠΟΔΙΑ", "PLENUM", "ΛΑΘΟΣ" if clash else "OK", ("δέσμη μέσα από το plenum της ΚΜ1: " + " · ".join(clash[:4])) if clash else
+                    "καμία δέσμη μέσα από το κανάλι-plenum της ΚΜ1 (x %s–%s, ύψος %d cm)· περνούν ΠΑΝΩ του, στα %s cm ως την πλάκα: %s"
+                    % (f(G["ducts"][0][1][0]), f(G["ducts"][0][1][2]), round(G["ducts"][0][2] * 100), f((slab_bottom((G["ducts"][0][1][0] + G["ducts"][0][1][2]) / 2, 6.0) - (2.48 + BOARD + G["ducts"][0][2])) * 100, 2),
+                       ", ".join(sorted(over_d)) or "—")))
+    # R24 – ΕΣΟΧΕΣ ΚΟΥΡΤΙΝΩΝ (ανόψεις A.CURTAINS, ανοιχτές ως την πλάκα): καμία διαδρομή δεν μπαίνει στο ίχνος τους πάνω από το ύψος της κάσας (εκεί θα φαινόταν) –
+    # ό,τι πάει στα κουφώματα (ρολά, διακόπτες εξωστών, επαφές, φώτα εξωστών) περνά ΜΕΣΑ στην επένδυση / τον τοίχο δίπλα στην εσοχή ή από έξω
+    clash = []; by_win = {}
+    for cid, r, win in G["rec"]:
+        near = (r[0] - 0.12, r[1] - 0.12, r[2] + 0.12, r[3] + 0.12)
+        for k, i, pts, hv in paths:
+            for a, b in zip(pts, pts[1:]):
+                m = a[3][0] if isinstance(a[3], (tuple, list)) else a[3]
+                L = math.sqrt(sum((b[j] - a[j]) ** 2 for j in range(3))); n_ = max(1, int(L / 0.02))
+                for s_ in range(n_ + 1):
+                    tt = s_ / float(n_); p = tuple(a[j] + (b[j] - a[j]) * tt for j in range(3))
+                    if _in(r, p[0], p[1], -0.004) and (m in ("void", "cove") or p[2] > 2.45):
+                        clash.append("%s %s μέσα στην εσοχή %s (%s) στο %s / %s, +%s" % (k.lower(), i, cid, MED_TXT.get(m, m), f(p[0]), f(p[1]), f(p[2]))); break
+                    if m in ("wall", "brick", "ext", "furn") and _in(near, p[0], p[1]) and not _in(r, p[0], p[1], -0.004):
+                        by_win.setdefault(cid, set()).add("%s (%s)" % (i, {"wall": "μέσα στην επένδυση", "brick": "αυλάκι στο τούβλο", "ext": "από έξω", "furn": "μέσα στη ντουλάπα"}[m]))
+    clash = sorted(set(clash))
+    if G["rec"]:
+        res.append(("ΕΜΠΟΔΙΑ", "ΕΣΟΧΕΣ", "ΛΑΘΟΣ" if clash else "OK", ("διαδρομή μέσα σε εσοχή κουρτίνας: " + " · ".join(clash[:5])) if clash else
+                    "καμία διαδρομή μέσα στις %d εσοχές κουρτινών (ανοιχτές ως την πλάκα – δεν είναι κενό ψευδοροφής)· δίπλα / κάτω τους περνούν: %s"
+                    % (len(G["rec"]), " · ".join("%s %s: %s" % (cid, win, ", ".join(sorted(by_win.get(cid, []))) or "τίποτα") for cid, r, win in G["rec"]))))
+    # R24 – ΣΚΟΤΙΑ: μέσα της μόνο το καλώδιο της ταινίας LED της (μέσο «cove»)· το τροφοδοτικό κάτω από θυρίδα επίσκεψης
+    for cid, r, lo, hi in G["coves"]:
+        ins = sorted(set("%s %s" % (k.lower(), i) for k, i, pts, hv in paths for a, b in zip(pts, pts[1:])
+                         if "cove" in (a[3] if isinstance(a[3], (tuple, list)) else (a[3],)) and _in(r, b[0], b[1], 0.004)))
+        led = [l for l in M.LED if _in(r, l[1][0], l[1][1], 0.004) and _in(r, l[2][0], l[2][1], 0.004)]
+        psu = getattr(M, "LED_PSU", None)
+        hat = [h["id"] for h in A.HATCHES if psu and _in(tuple(h["rect"]), psu["at"][0], psu["at"][1], -0.04)]
+        bad = []
+        if not led:
+            bad.append("καμία ταινία LED μέσα της")
+        if len(ins) != 1:
+            bad.append("%d διαδρομές καταλήγουν μέσα της (πρέπει μία – το καλώδιο της ταινίας)" % len(ins))
+        if not hat:
+            bad.append("το τροφοδοτικό δεν είναι κάτω από θυρίδα επίσκεψης")
+        res.append(("ΕΜΠΟΔΙΑ", "ΣΚΟΤΙΑ", "ΛΑΘΟΣ" if bad else "OK", ("σκοτία %s: " % cid + " · ".join(bad)) if bad else
+                    "σκοτία %s (x %s–%s · y %s–%s, πάτος +%s, στέγη +%s): μέσα της μόνο η ταινία %s και το καλώδιό της (%s)· οι κορμοί περνούν πάνω από τη στέγη της· τροφοδοτικό 24 V κάτω από τη θυρίδα %s"
+                    % (cid, f(r[0]), f(r[2]), f(r[1]), f(r[3], 3), f(lo + BOARD, 4), f(hi), led[0][0], ins[0], hat[0])))
     # ---- ΣΧΕΔΙΟ: τι τυπώνεται στα φύλλα περασμάτων
     try:
         import el_sheets as SH
