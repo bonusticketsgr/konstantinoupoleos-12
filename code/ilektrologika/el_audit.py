@@ -13,7 +13,9 @@
   ΚΑΛΥΨΗ     κανένα σημείο χωρίς διαδρομή ή με δύο · κάθε φωτιστικό / ανιχνευτής οροφής σε κενό όπου φτάνει διαδρομή · κάθε φωτιστικό εξώστη πάνω στη γραμμή του
   ΑΦΕΤΗΡΙΑ   κάθε διαδρομή ξεκινά από τον πίνακα, το shaft ή πάνω σε άλλη διαδρομή
   ΠΑΤΩΜΑ     στο πάτωμα μόνο τα δύο εγκεκριμένα κομμάτια (τοίχος TV · ΒΔ γωνία σαλονιού)
-  ΟΠΕΣ       κάθε οπή στη μέση του ύψους του δοκαριού της, κάποια διαδρομή περνά από αυτήν, πλήρωση ≤ 60 %
+  ΟΠΕΣ       (ως R25) κάθε οπή στη μέση του ύψους του δοκαριού της, κάποια διαδρομή περνά από αυτήν, πλήρωση ≤ 60 %
+  ΚΑΤΩ ΑΠΟ ΔΟΚΟ  R26 (χωρίς χιτώνια): όπου κάτω από δοκάρι μένουν < 6 cm, διαδρομή περνά ΜΟΝΟ μέσα στις δηλωμένες ζώνες διέλευσης ΚΔ1–ΚΔ4 (M.UNDERS),
+             μέσα στο καθαρό ανάμεσα στη γυψοσανίδα και την κάτω παρειά· κάθε ζώνη χρησιμοποιείται και χωρά τις γραμμές της σε μία στρώση
   ΑΣΘΕΝΗ     ο κορμός των ασθενών ≥ 10 cm από τους κορμούς των ισχυρών όπου τρέχουν παράλληλα (εκτός από τα στόμια των κοινών χιτωνίων)
   ΕΜΠΟΔΙΑ    καμία δέσμη πάνω από χωνευτό φωτιστικό σε ρηχό κενό, ούτε μέσα από το μηχάνημα της λωρίδας · R24: ούτε μέσα από το plenum της ΚΜ1 (μόνο πάνω του),
              ούτε μέσα σε ΕΣΟΧΗ ΚΟΥΡΤΙΝΑΣ (ανοιχτή ως την πλάκα – δεν είναι κενό ψευδοροφής), ούτε μέσα στη ΣΚΟΤΙΑ του κούτελου (μόνο πάνω από τη «στέγη» της – εκτός από το καλώδιο της ταινίας LED)
@@ -31,7 +33,8 @@ G = {}
 STEP = 0.005
 RC = 0.010                # μισό πάχος σπιράλ / καλωδίου
 BOARD = 0.0125
-MIN_UNDER = 0.06          # ελάχιστο καθαρό γυψοσανίδα οροφής – κάτω παρειά δοκαριού για να περάσει σπιράλ από κάτω του
+TIGHT = 0.06             # R26: κάτω από 6 cm καθαρό η διέλευση κάτω από δοκάρι επιτρέπεται μόνο στις δηλωμένες ζώνες M.UNDERS
+MIN_UNDER = 0.034         # R26: 3,4 cm – σπιράλ Ø32 κάτω από δοκό 50 όπου η οροφή είναι +2,43 (καθαρό 3,75)· ήταν 6 · ελάχιστο καθαρό γυψοσανίδα οροφής – κάτω παρειά δοκαριού για να περάσει σπιράλ από κάτω του
 STUD = ("T2", "T2N", "T2A", "T7", "T7A", "T6", "T6A", "T6B", "T8", "T3", "T3M")
 BRICK = ("T1", "T4", "T4A", "T5", "T10")
 NOBOX = {"T9": "κολλητή γυψοσανίδα πάνω σε σκυρόδεμα", "T3M": "επένδυση κολόνας CW 30 + 1 φύλλο πάνω σε σκυρόδεμα"}
@@ -118,6 +121,14 @@ def bind(model):
         nm, br, soff, hh = [b for b in G["beams"] if b[0] == h["beam"]][0]
         holes.append(dict(id=h["id"], x=h["x"], y=h["y"], horiz=(br[2] - br[0]) > (br[3] - br[1]), br=br, z=soff + hh / 2.0, rin=M.hole_in(h) / 2.0, kind=h["kind"], beam=nm))
     G["holes"] = holes
+    unders = []
+    for u in getattr(M, "UNDERS", []):
+        nm, br, soff, hh = [b for b in G["beams"] if b[0] == u["beam"]][0]
+        horiz = (br[2] - br[0]) > (br[3] - br[1])
+        band = (u["span"][0], br[1] - 0.06, u["span"][1], br[3] + 0.06) if horiz else (br[0] - 0.06, u["span"][0], br[2] + 0.06, u["span"][1])
+        unders.append(dict(id=u["id"], beam=nm, br=br, soff=soff, horiz=horiz, band=band, kind=u["kind"],
+                           n=sum(l[2] for l in u["lines"]), dmax=max(l[1] for l in u["lines"]) / 1000.0, width=sum(l[1] / 1000.0 * l[2] for l in u["lines"])))
+    G["unders"] = unders
     G["units"] = [(u["id"], tuple(u["rect"])) for u in A.UNITS]
     # R24: εσοχές κουρτινών (ανοιχτές ως την πλάκα) · σκοτίες (ίχνος, στάθμη πάτου = χαμηλή ζώνη, στάθμη στέγης = ψηλή ζώνη) · plenum / αεραγωγοί (ίχνος, ύψος από το όνομα «…×200»)
     G["rec"] = [(c["id"], tuple(c["rect"]), c.get("win", "")) for c in A.CURTAINS]
@@ -201,6 +212,14 @@ def sleeve(x, y, z):
     return None
 
 
+def under_band(x, y, beam=None, tol=0.0):
+    """R26: η δηλωμένη ζώνη διέλευσης κάτω από δοκάρι (M.UNDERS) που περιέχει το σημείο."""
+    for u in G.get("unders", []):
+        if (beam is None or u["beam"] == beam) and _in(u["band"], x, y, tol):
+            return u
+    return None
+
+
 def top_at(x, y):
     bs = beams_over(x, y)
     if bs:
@@ -237,7 +256,9 @@ def _m_void(x, y, z):
         b = min(bs, key=lambda q: q[2])
         gap = b[2] - (lv + BOARD)
         if gap < MIN_UNDER - 1e-6:
-            return "κάτω από το δοκάρι %s η οροφή είναι περασιά (καθαρό %s cm < 6)" % (b[0], f(max(gap, 0) * 100, 1))
+            return "κάτω από το δοκάρι %s η οροφή είναι περασιά (καθαρό %s cm < %s)" % (b[0], f(max(gap, 0) * 100, 1), f(MIN_UNDER * 100, 1))
+        if gap < TIGHT - 1e-6 and not under_band(x, y, b[0]):
+            return "κάτω από το δοκάρι %s (καθαρό %s cm) ΕΚΤΟΣ δηλωμένης διέλευσης ΚΔ" % (b[0], f(gap * 100, 1))
         top, what = b[2], "του δοκαριού " + b[0]
     if z < lv + BOARD + RC - 0.002:
         return "κάτω από τη γυψοσανίδα της οροφής (+%s)" % f(lv)
@@ -511,17 +532,19 @@ def void_comps():
     allbeams = unary_union([sbox(*b[1]) for b in beams])
     parts = []
     for zid, lv, sb, r in G["zones"]:
-        blk = [sbox(*b[1]) for b in beams if b[2] - (lv + BOARD) < MIN_UNDER - 1e-6]
+        blk = [sbox(*b[1]) for b in beams if b[2] - (lv + BOARD) < TIGHT - 1e-6]        # R26: κάτω από 6 cm μόνο από τις δηλωμένες διελεύσεις
         g = sbox(*r)
         if blk:
             g = g.difference(unary_union(blk))
         parts.append(g)
     heads = [sbox(*b) for wid, typ, b, poly in G["walls"] if typ in STUD and poly is None] + [sbox(*d) for d in G["doors"]]
-    heads = unary_union(heads).difference(allbeams)          # κεφαλή τοίχου κάτω από δοκάρι: δεν περνά (μόνο από τις οπές)
+    heads = unary_union(heads).difference(allbeams)          # κεφαλή τοίχου κάτω από δοκάρι: δεν περνά (μόνο από τις δηλωμένες διελεύσεις ΚΔ)
     conn = []
     for h in G["holes"]:
         br = h["br"]
         conn.append(sbox(h["x"] - 0.03, br[1] - 0.06, h["x"] + 0.03, br[3] + 0.06) if h["horiz"] else sbox(br[0] - 0.06, h["y"] - 0.03, br[2] + 0.06, h["y"] + 0.03))
+    for u in G["unders"]:
+        conn.append(sbox(*u["band"]))
     free = unary_union([p.buffer(0.004) for p in parts] + [heads.buffer(0.004)]).difference(brick.buffer(-0.002)).difference(conc)
     free = unary_union([free] + conn)
     comps = list(free.geoms) if hasattr(free, "geoms") else [free]
@@ -683,6 +706,38 @@ def run():
             bad.append("λιγότερο από 30 cm από το άκρο του δοκαριού")
         res.append(("ΟΠΕΣ", h["id"], "ΛΑΘΟΣ" if bad else "OK", "%s, άξονας +%s (μέση του ύψους), Ø%d · περνούν: %s · πλήρωση %d %%%s" % (
             h["beam"], f(h["z"]), round(M.hole_d(mh) * 1000), ", ".join(through) or "—", round(fill * 100), (" – " + " · ".join(bad)) if bad else "")))
+    # ---- R26 ΚΑΤΩ ΑΠΟ ΔΟΚΟ: κάθε δηλωμένη διέλευση χρησιμοποιείται, χωρά τις γραμμές της, καμία διαδρομή κάτω από δοκάρι εκτός ζωνών
+    for u in G["unders"]:
+        thr = set(); zmin, zmax = 9.0, -9.0
+        for k, i, pts, hv in paths:
+            if k == "ΣΗΜΕΙΟ":
+                continue
+            for a, b in zip(pts, pts[1:]):
+                L = math.sqrt(sum((b[j] - a[j]) ** 2 for j in range(3))); n_ = max(1, int(L / 0.01))
+                for s_ in range(n_ + 1):
+                    tt = s_ / float(n_); p = tuple(a[j] + (b[j] - a[j]) * tt for j in range(3))
+                    if _in(u["br"], p[0], p[1], -0.002) and _in(u["band"], p[0], p[1]):
+                        thr.add(i); zmin = min(zmin, p[2]); zmax = max(zmax, p[2]); break
+        bb = u["band"]
+        if u["horiz"]:      # οι δύο πλευρές του δοκαριού (πάνω / κάτω του ίχνους του)
+            probes = [((bb[0] + bb[2]) / 2, bb[1] + 0.01), ((bb[0] + bb[2]) / 2, bb[3] - 0.01)]
+        else:
+            probes = [(bb[0] + 0.01, (bb[1] + bb[3]) / 2), (bb[2] - 0.01, (bb[1] + bb[3]) / 2)]
+        zs = [zz[1] for (cx, cy) in probes for zz in G["zones"] if _in(zz[3], cx, cy)]
+        lvz = max(zs) if zs else 2.43
+        clear = u["soff"] - (lvz + BOARD)
+        span = (u["band"][2] - u["band"][0]) if u["horiz"] else (u["band"][3] - u["band"][1])
+        bad = []
+        if not thr:
+            bad.append("καμία διαδρομή δεν περνά από εδώ")
+        if clear < u["dmax"] - 1e-6:
+            bad.append("Ø %d > καθαρό %s mm" % (u["dmax"] * 1000, f(clear * 1000, 1)))
+        if u["width"] + 0.005 * (u["n"] - 1) > span + 1e-6:
+            bad.append("οι %d γραμμές δεν χωρούν σε μία στρώση (%s > %s m)" % (u["n"], f(u["width"], 2), f(span, 2)))
+        if thr and (zmin < lvz + BOARD + RC - 0.002 or zmax > u["soff"] - RC + 0.002):
+            bad.append("διαδρομή εκτός καθαρού (+%s…+%s)" % (f(zmin, 3), f(zmax, 3)))
+        res.append(("ΚΑΤΩ ΑΠΟ ΔΟΚΟ", u["id"], "ΛΑΘΟΣ" if bad else "OK", "%s, κάτω παρειά +%s, οροφή +%s → καθαρό %s mm · %d γραμμές έως Ø %d σε %s m · περνούν: %s%s" % (
+            u["beam"], f(u["soff"]), f(lvz), f(clear * 1000, 1), u["n"], u["dmax"] * 1000, f(span, 2), ", ".join(sorted(thr)) or "—", (" – " + " · ".join(bad)) if bad else "")))
     # ---- ΑΣΘΕΝΗ: απόσταση από τους κορμούς ισχυρών όπου τρέχουν παράλληλα στο κενό (εκτός από 0,60 m γύρω από τα κοινά χιτώνια)
     weak = [t for t in B["trunks"] if t.get("kind") == "weak"]
     pwr = [t for t in B["trunks"] if t.get("kind") in ("feed", "pwr")]
@@ -695,7 +750,7 @@ def run():
             L = math.sqrt(sum((b[j] - a[j]) ** 2 for j in range(3))); n = max(1, int(L / 0.02))
             for s in range(n + 1):
                 tt = s / float(n); p = tuple(a[j] + (b[j] - a[j]) * tt for j in range(3))
-                if any(math.hypot(p[0] - (h["x"]), p[1] - (h["y"])) < 0.60 for h in G["holes"]):
+                if any(math.hypot(p[0] - (h["x"]), p[1] - (h["y"])) < 0.60 for h in G["holes"]) or under_band(p[0], p[1], None, 0.45):
                     continue
                 d = min(_d3(p, c, e) for q in pwr for c, e in zip(q["pts"], q["pts"][1:]) if (c[3][0] if isinstance(c[3], (tuple, list)) else c[3]) == "void")
                 # διασταύρωση κάθετα δεν μετρά: μετρά μόνο αν ο κοντινός κορμός τρέχει παράλληλα
@@ -706,7 +761,7 @@ def run():
                     if d < 0.10 - 1e-6:
                         close += L / n
     res.append(("ΑΣΘΕΝΗ", "ΑΠΟΣΤΑΣΗ", "ΛΑΘΟΣ" if close > 0.30 else "OK", ("ο κορμός ασθενών τρέχει παράλληλα με ισχυρά σε απόσταση < 10 cm επί %s m (ελάχιστη %s cm)" % (f(close, 1), f(dmin * 100, 1))) if close > 0.30 else
-                "ο κορμός ασθενών σε δικό του σπιράλ, ≥ %s cm από τους κορμούς ισχυρών όπου τρέχουν παράλληλα (εκτός από τα στόμια των κοινών χιτωνίων ΟΠ3 / ΟΠ5)" % f(min(dmin, 9.0) * 100, 0)))
+                "ο κορμός ασθενών σε δικό του σπιράλ, ≥ %s cm από τους κορμούς ισχυρών όπου τρέχουν παράλληλα (εκτός από 0,45 m γύρω από τις κοινές διελεύσεις κάτω από δοκάρι ΚΔ1 / ΚΔ2 / ΚΔ4, όπου περνούν δίπλα-δίπλα σε δικό τους σπιράλ)" % f(min(dmin, 9.0) * 100, 0)))
     # ---- ΕΜΠΟΔΙΑ: δέσμη πάνω από χωνευτό φωτιστικό σε ρηχό κενό · μέσα από το μηχάνημα
     clash = []
     for q in M.SPOTS:
@@ -753,8 +808,8 @@ def run():
                             break
         badp = ["%s %s (%s m)" % (k.lower(), i, f(v, 2)) for (k, i), v in sorted(along.items()) if v > 0.30]
         res.append(("ΕΜΠΟΔΙΑ", "ΨΥΚΤΙΚΑ", "ΛΑΘΟΣ" if badp else "OK", ("δέσμη καλωδίων παράλληλα πάνω στα ψυκτικά της ΚΜ1 (< 10 cm): " + " · ".join(badp)) if badp else
-                    "καμία δέσμη καλωδίων δεν τρέχει πάνω στα ψυκτικά του κλιματιστικού σαλονιού (ΟΠ2 → κενό οροφής Υπν.2, x %s → ντουλάπα Υπν.2)· τα διασχίζουν κάθετα μόνο: %s"
-                    % (f(A.HOLE_X), ", ".join(sorted(cross)) or "—")))
+                    "καμία δέσμη καλωδίων δεν τρέχει πάνω στα ψυκτικά του κλιματιστικού σαλονιού (λωρίδα → κάτω από τη Δ3.1 στο x %s (ΚΔ3) → κενό χωλ / λουτρού → ντουλάπα Υπν.2)· τα διασχίζουν κάθετα μόνο: %s"
+                    % (f(A.KM1_X_CROSS), ", ".join(sorted(cross)) or "—")))
     clash = []
     for uid, r in G["units"]:
         sb = slab_bottom((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)

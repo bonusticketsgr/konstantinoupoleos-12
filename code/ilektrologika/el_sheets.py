@@ -377,8 +377,9 @@ def sheet_04(no="ΗΛ-04"):
     def fn(v):
         for cu in A.CURTAINS:
             v.rect(*cu["rect"], fill=(0.93, 0.93, 0.95), stroke=(0.75, 0.75, 0.78), lw=0.3)
-        for r_ in [r__ for z_ in A.ZONES if z_["id"] == "Ζ2" for r__ in z_["rects"]]:                 # λωρίδα εισόδου (χαμηλή οροφή της ΚΜ1) – όπως οι ανόψεις
-            D.zone(v, r_, LGT, alpha=0.05, dash=(3, 2), lw=0.4)
+        lv_ = {z_["id"]: z_["level"] for z_ in A.ZONES}
+        for r_ in [r__ for z_ in A.ZONES if z_["id"] == "Ζ2" and abs(lv_["Ζ2"] - lv_["Ζ1"]) > 0.005 for r__ in z_["rects"]]:   # λωρίδα εισόδου – μόνο αν έχει άλλη στάθμη
+            D.zone(v, r_, LGT, alpha=0.05, dash=(3, 2), lw=0.4)                                         # (R26: όλα στο +2,43 – δεν σχεδιάζεται)
         for u in (A.UNITS if M.SHOW_HVAC else []):
             D.unit_rect(v, u["rect"], col=(0.78, 0.68, 0.88), dashed=True, alpha=0.10)
         for h in (A.HATCHES if M.SHOW_HVAC else []):
@@ -397,7 +398,7 @@ def sheet_04(no="ΗΛ-04"):
         PL.lights(v, labels=True, groups=True)
         PL.panel(v, lab=False)
     PL._plan(fn, "ΦΩΤΙΣΜΟΣ – ΚΑΤΟΨΗ ΜΕ ΔΙΑΣΤΑΣΕΙΣ (ΟΠΩΣ ΟΙ ΑΝΟΨΕΙΣ %s · ΦΩΤΙΣΜΟΣ R07)" % A.REV)
-    y = P.legend(["e_spot", "e_spot2", "e_spot44", "e_spot65", "e_pend", "e_led", "e_psu", "e_mir", "e_extc", "e_ext", "e_stairl", "e_grp"] + (["e_det"] if M.SHOW_WEAK else []) + ["e_dimspot"])
+    y = P.legend(["e_spot", "e_spot2", "e_spot44", "e_spot65", "e_pend", "e_led", "e_mir", "e_extc", "e_ext", "e_stairl", "e_grp"] + (["e_det"] if M.SHOW_WEAK else []) + ["e_dimspot"])
     rows = []
     for q in M.SPOTS:
         a, b = _ceil_dist(q[2], q[3])
@@ -598,7 +599,7 @@ TRUNK_TXT = {"ΠΑΡΟΧΗ": "ΠΑΡΟΧΗ 5×16", "ΑΣΘΕΝΗ": "ασθενή
 TRUNK_LAB = {"ΚΝ": [], "ΠΑΡΟΧΗ": [(9.69, 4.05, 90)], "ΑΣΘΕΝΗ": [(9.99, 4.05, 90)],
              "ΚΒ": [(5.72, 3.66, 0)], "ΚΝ2": [(4.575, 7.165, 0)], "ΚΚ": [(11.75, 8.43, 0)], "ΚΜ": [(6.11, 1.50, 90), (8.00, 0.96, 0)], "ΚΥ1": [(2.70, 2.31, 0)], "ΛΓ": [(2.05, 3.81, 0)]}   # κάθε όνομα ΠΑΝΩ από τη γραμμή του
 SHAFT_R = (9.925, 2.85, 10.825, 3.00)
-EXTRA_LAB = {"LED6": (8.405, 5.49, 90, "LED6 · 24 V")}        # R24: όνομα πρόσθετης διαδρομής πάνω στη γραμμή της (x, y, γωνία, κείμενο)
+EXTRA_LAB = {}        # R26: το LED6 (σκοτία) καταργήθηκε· R24: {"LED6": (8.405, 5.49, 90, "LED6 · 24 V")}
 
 
 def _m1(m):
@@ -845,6 +846,34 @@ def _holes(v, labels=True):
             X2, Y2 = v.p(h["x"] + dx, h["y"] + dy); P.pill(X2, Y2, h["id"], None, HOLEC, "c", 5.6 if k == 1.0 else 7.2)
 
 
+UNDER_LAB = {"ΚΔ1": (0.46, -0.36), "ΚΔ2": (-0.62, -0.30), "ΚΔ3": (0.42, -0.36), "ΚΔ4": (0.46, 0.36)}     # R26: (dx, dy) ετικέτας διέλευσης κάτω από δοκάρι
+
+
+def _under_rect(u):
+    """Το ίχνος της διέλευσης κάτω από το δοκάρι: όλο το πλάτος του δοκαριού × το πλάτος της ζώνης (u["span"])."""
+    bn, sec, bx0, by0, bx1, by1 = [b for b in A.BEAMS if b[0] == u["beam"]][0]
+    return (u["span"][0], by0, u["span"][1], by1) if u["horiz"] else (bx0, u["span"][0], bx1, u["span"][1])
+
+
+def _unders(v, labels=True, only=None, lab=None, rects=True):
+    """R26 (Γιάννης 15/12: «να ξεχάσουμε τις οπές»): διελεύσεις ΚΑΤΩ από δοκάρι – η οροφή είναι ίσα με το δοκάρι (+2,43), καθαρό 3,75 cm πάνω από τη γυψοσανίδα.
+    Σχεδιάζεται το ίχνος της ζώνης πάνω στο δοκάρι (γεμάτο, ανοιχτό ματζέντα) + ετικέτα ΚΔ."""
+    k = getattr(v, "labk", 1.0)
+    for u in CK.unders():
+        if (only is not None and u["id"] not in only) or (not M.SHOW_HVAC and u["kind"] == "hvac"):
+            continue
+        x0, y0, x1, y1 = _under_rect(u)
+        if rects:                                          # η ζώνη ΠΡΙΝ από τις γραμμές – οι διαδρομές φαίνονται να περνούν μέσα της
+            v.rect(x0, y0, x1, y1, fill=tint(HOLEC, 0.80), stroke=(1, 1, 1), lw=2.2)
+            v.rect(x0, y0, x1, y1, stroke=HOLEC, lw=1.1)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if labels and D.vis(v, cx, cy):
+            dx, dy = (lab or {}).get(u["id"], UNDER_LAB[u["id"]]); dx, dy = dx * (1.0 if k == 1.0 else 0.72), dy * (1.0 if k == 1.0 else 0.72)
+            ax, ay = (cx, y0 if dy < 0 else y1) if u["horiz"] else (x1 if dx > 0 else x0, cy)
+            v.line(ax, ay, cx + dx, cy + dy, color=HOLEC, lw=0.55)
+            X2, Y2 = v.p(cx + dx, cy + dy); P.pill(X2, Y2, u["id"], None, HOLEC, "c", 5.6 if k == 1.0 else 7.2)
+
+
 def _trunk_lab():
     """Θέσεις ονομάτων κορμών: κάθε όνομα 8,5 cm ΠΑΝΩ από τη γραμμή του· στο καθιστικό ανάμεσα στις στήλες των spots (5,20 – 6,45 – 7,70)."""
     T = {k: list(v_) for k, v_ in TRUNK_LAB.items()}
@@ -860,6 +889,7 @@ def _routes(v, tags=True, zoom=False):
     PL.beams_quiet(v, names=True)
     v.rect(*SHAFT_R, fill=(0.80, 0.92, 0.89), stroke=DAT, lw=0.7)
     D.halo_text(v, 10.375, 2.64 if not z else 2.74, "shaft Η/Μ", size=4.8 * t, color=DAT)
+    _unders(v, labels=False)                           # R26: οι διελεύσεις κάτω από τα δοκάρια κάτω από τις γραμμές
     paths = plan_paths(zoom=z)                         # (R23: το κούτελο του Υπν.2 καταργήθηκε – δεν σχεδιάζεται πια)
     L, drops = _layers(paths)
     _strokes(v, L.get("ext", []), EXTC, 1.3 * k, [1.7, 1.7])
@@ -880,7 +910,8 @@ def _routes(v, tags=True, zoom=False):
     for (x, y), up in sorted(drops.items()):
         D.drop(v, x, y, col=FLOORC if up else PL.WALLC, r=0.042 if not z else 0.05, up=up)
     PL.panel(v, lab_off=(0.42, -0.50)) if z else PL.panel(v)
-    _holes(v)
+    _holes(v)                                              # R26: κανένα χιτώνιο (M.HOLES = [])
+    _unders(v, rects=False)
     if z:                                                  # μεγεθύνσεις: κάθε σημείο με το σύμβολο και το όνομά του
         PL.lights(v, faint=True)
         for (n, x, y, g, tt) in M.EXT_SPOTS:
@@ -922,7 +953,7 @@ def _routes(v, tags=True, zoom=False):
                 X, Y = v.p(x, y); P.pill(X, Y, d["id"], None, TAGC, "c", 6.0 if not z else 7.6)
 
 
-LEGK = ["e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_psu", "e_num"]
+LEGK = ["e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_num"]       # R26: χωρίς e_psu (το LED6 καταργήθηκε)
 
 
 def _legk():
@@ -941,7 +972,8 @@ def _leg_routes():
     L["e_floor"] = ("ΠΑΤΩΜΑ: σπιράλ πάνω στην πλάκα, πριν από το γέμισμα (μόνο τοίχος TV και ΒΔ γωνία)", lambda v: r(v, FLOORC, 2.3, [5, 1.6, 1, 1.6]))
     L["e_ext"] = ("ΕΞΩ: στο ταβάνι του εξώστη, μέσα στο φινίρισμα", lambda v: r(v, EXTC, 1.3, [1.7, 1.7]))
     L["e_drop"] = ("Κατέβασμα μέσα σε τοίχο / ντουλάπα (τελεία) · άνοδος από το πάτωμα (σταυρός)", lambda v: (D.drop(v, 0.12, 0, col=PL.WALLC, r=0.045), D.drop(v, 0.30, 0, col=FLOORC, r=0.045, up=True)))
-    L["e_hole"] = ("ΟΠ χιτώνιο Ø75 μέσα σε δοκάρι, στη μέση του ύψους του – ΜΟΝΟ από εκεί περνά καλώδιο δοκάρι", lambda v: (v.rect(0.06, -0.045, 0.36, 0.045, stroke=HOLEC, lw=1.25), r(v, PWR, 1.2)))
+    L["e_hole"] = ("ΚΔ διέλευση ΚΑΤΩ από δοκάρι, χωρίς χιτώνιο: οροφή ίσα με το δοκάρι (+2,43), καθαρό 3,75 cm – ΜΟΝΟ εκεί, σε μία στρώση",
+                   lambda v: (v.rect(0.10, -0.06, 0.32, 0.06, fill=tint(HOLEC, 0.80), stroke=HOLEC, lw=1.1), r(v, PWR, 1.2)))
     L["e_beam"] = ("Δοκάρι (περίγραμμα και όνομα)", lambda v: (C().saveState(), C().setDash([3.2, 1.8]), v.rect(0.04, -0.07, 0.38, 0.07, stroke=(0.66, 0.40, 0.04), lw=0.5), C().restoreState()))
     L["e_num"] = ("Αριθμός τοίχου → πίνακας «από πού μπαίνει το καλώδιο»", lambda v: P.pill(v.p(0.21, 0)[0], v.p(0.21, 0)[1], "8", None, TAGC, "c", 5.6))
 
@@ -973,7 +1005,7 @@ def _pass_tables(y, ds, hs, fr):
         y = D.table(P.PX - 4, y - 2, [14, 0.36 * w - 14, 0.64 * w], _wall_rows(ds), head=["", "ΤΟΙΧΟΣ", "ΑΠΟ ΠΟΥ ΜΠΑΙΝΕΙ ΤΟ ΚΑΛΩΔΙΟ"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True)
     if hs:
         rows = [[h["id"], h["beam"], "%s → %s: %s" % (h["frm"], _hole_to(h), _hole_use(h))] for h in hs]
-        y = D.table(P.PX - 4, y - 5, [18, 22, w - 40], rows, head=["", "ΔΟΚΟΣ", "ΧΙΤΩΝΙΟ Ø75 – ΑΠΟ → ΠΡΟΣ: ΤΙ ΠΕΡΝΑ"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=HOLEC)
+        y = D.table(P.PX - 4, y - 5, [18, 22, w - 40], rows, head=["", "ΔΟΚΟΣ", "ΚΑΤΩ ΑΠΟ ΤΟ ΔΟΚΑΡΙ (καθαρό 3,75 cm) – ΑΠΟ → ΠΡΟΣ: ΤΙ ΠΕΡΝΑ"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=HOLEC)
     if fr:
         rows = [[f["id"], "%d σπιράλ: " % len(_tubes(f)) + " · ".join("Ø%d %s" % (d_, t_) for t_, d_ in _tubes(f))] for f in fr]
         y = D.table(P.PX - 4, y - 5, [22, w - 22], rows, head=["", "ΣΤΟ ΠΑΤΩΜΑ – πάνω στην πλάκα, πριν από το γέμισμα"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=FLOORC)
@@ -982,12 +1014,12 @@ def _pass_tables(y, ds, hs, fr):
 
 def sheet_06(no="ΗΛ-06"):
     _leg_routes()
-    H = [h for h in CK.holes() if M.SHOW_HVAC or h["kind"] != "hvac"]
-    PL._plan(_routes, "ΠΕΡΑΣΜΑΤΑ ΚΑΛΩΔΙΩΝ – ΓΕΝΙΚΗ ΚΑΤΟΨΗ (δοκάρι περνιέται ΜΟΝΟ από τα %d χιτώνια ΟΠ)" % len(H), quiet=True)
+    H = [u for u in CK.unders() if M.SHOW_HVAC or u["kind"] != "hvac"]          # R26: χωρίς χιτώνια – διελεύσεις κάτω από τα δοκάρια
+    PL._plan(_routes, "ΠΕΡΑΣΜΑΤΑ ΚΑΛΩΔΙΩΝ – ΓΕΝΙΚΗ ΚΑΤΟΨΗ (χωρίς χιτώνια: κάτω από δοκάρι ΜΟΝΟ στις %d διελεύσεις ΚΔ)" % len(H), quiet=True)
     y = P.legend(_legk())
     y = _pass_tables(y, M.DROPS, H, M.FLOOR_RUNS)
     assert y > 110, "%s: η δεξιά στήλη ξεχειλίζει (%.0f)" % (no, y)
-    PL._finish(no, "ΠΕΡΑΣΜΑΤΑ ΚΑΛΩΔΙΩΝ – ΓΕΝΙΚΗ ΚΑΤΟΨΗ", "%d χιτώνια Ø75 · είσοδος καλωδίου ανά τοίχο · μεγεθύνσεις %s" % (len(H), ZOOM_REF))
+    PL._finish(no, "ΠΕΡΑΣΜΑΤΑ ΚΑΛΩΔΙΩΝ – ΓΕΝΙΚΗ ΚΑΤΟΨΗ", "Χωρίς χιτώνια · %s · είσοδος ανά τοίχο · %s" % (" · ".join(u["id"] for u in H), ZOOM_REF))
 
 
 # ---------------------------------------------------------------- μεγεθύνσεις 1:25 – τέσσερα τεταρτημόρια που ΓΕΜΙΖΟΥΝ το φύλλο
@@ -999,9 +1031,9 @@ ZOOMS = {
     "ne": dict(no="ΗΛ-08", at=(6.15, -0.55), bar="tr", name="ΒΑ", title="ΠΕΡΑΣΜΑΤΑ ΚΑΛΩΔΙΩΝ – ΒΟΡΕΙΟΑΝΑΤΟΛΙΚΑ: ΥΠΝ.2 · ΛΟΥΤΡΟ · ΚΛΙΜΑΚΟΣΤΑΣΙΟ · SHAFT", theme="ΠΕΡΑΣΜΑΤΑ – ΒΟΡΕΙΟΑΝΑΤΟΛΙΚΑ",
                sub="Υπν.2 · λουτρό · shaft · ΒΑ εξώστης – κάθε διαδρομή ως το κουτί"),
     "sw": dict(no="ΗΛ-09", at=(-0.80, 4.45), bar="l", name="ΝΔ", title="ΠΕΡΑΣΜΑΤΑ – ΝΔ: ΣΑΛΟΝΙ · ΤΟΙΧΟΣ TV · ΕΞΩΣΤΕΣ", theme="ΠΕΡΑΣΜΑΤΑ – ΝΟΤΙΟΔΥΤΙΚΑ",
-               sub="Σαλόνι · τοίχος TV · δυτικός / νότιος εξώστης · ΟΠ1 / ΟΠ5"),
+               sub="Σαλόνι · τοίχος TV · δυτικός / νότιος εξώστης · ΚΔ2"),
     "se": dict(no="ΗΛ-10", at=(6.15, 4.45), bar="r", name="ΝΑ", title="ΠΕΡΑΣΜΑΤΑ – ΝΑ: ΤΡΑΠΕΖΑΡΙΑ · ΕΙΣΟΔΟΣ · ΚΟΥΖΙΝΑ", theme="ΠΕΡΑΣΜΑΤΑ – ΝΟΤΙΟΑΝΑΤΟΛΙΚΑ",
-               sub="Τραπεζαρία · τοίχος εισόδου · κουζίνα · ΟΠ3 / ΟΠ4"),
+               sub="Τραπεζαρία · τοίχος εισόδου · κουζίνα · ΚΔ1 / ΚΔ4"),
 }
 
 
@@ -1302,11 +1334,11 @@ WEAK_AT = {"Θ4": (-0.36, 0.14), "Θ5": (0.42, -0.36), "D2": (0.10, 0.26), "Χ1"
            "TV1": (0.20, -0.26), "D1": (-0.22, -0.26), "TV2": (0.26, -0.26), "D3": (-0.22, -0.26), "TV3": (0.26, -0.26), "D5": (-0.20, -0.26)}
 
 
-WEAK_HOLE_LAB = {"ΟΠ5": (-0.95, 0.34)}                           # (dx, dy) ετικέτας χιτωνίου στο φύλλο ασθενών – αλλιώς όπως στα φύλλα περασμάτων (HOLE_LAB)
+WEAK_UNDER_LAB = {"ΚΔ2": (-0.95, 0.34)}                           # R26: (dx, dy) ετικέτας διέλευσης στο φύλλο ασθενών · R25: WEAK_HOLE_LAB ΟΠ5                           # (dx, dy) ετικέτας χιτωνίου στο φύλλο ασθενών – αλλιώς όπως στα φύλλα περασμάτων (HOLE_LAB)
 CONTACT_AT = {"ΜΕ1": (-0.20, 0.02), "ΜΕ2": (-0.22, 0.10), "ΜΕ3": (0.0, -0.16), "ΜΕ4": (0.22, 0.02), "ΜΕ5": (-0.24, -0.02)}
 
 
-WEAK_HOLES = ("ΟΠ5", "ΟΠ3", "ΟΠ4")          # χιτώνια από τα οποία περνούν ασθενή (σε δικό τους σπιράλ)
+WEAK_UNDERS = ("ΚΔ2", "ΚΔ1", "ΚΔ4")        # R26: διελεύσεις κάτω από δοκάρι από τις οποίες περνούν ασθενή (σε δικό τους σπιράλ) – ήταν τα χιτώνια ΟΠ5 / ΟΠ3 / ΟΠ4
 WEAK_TRUNK_LAB = [(9.99, 4.05, 90), (7.075, None, 0)]      # όνομα του κορμού: στον ψευδοδοκό του κλιματοστασίου · στο ταβάνι του σαλονιού (y = Y_W − 8,5 cm)
 WEAK_LEGK = ["e_wtrunk", "e_wstar", "e_wallrun", "e_floor", "e_drop", "e_hole", "e_cab", "e_data", "e_data2", "e_tv", "e_wdev", "e_alarm", "e_contact", "e_det", "e_heat", "e_siren"]
 
@@ -1318,7 +1350,8 @@ def _leg_weak():
     L["e_wallrun"] = ("ΜΕΣΑ σε τοίχο / τούβλο / ντουλάπα έως οροφή – πάντα κάτω από το δοκάρι", lambda v: r(v, PL.WALLC, 1.35, [2.6, 1.6]))
     L["e_floor"] = ("ΠΑΤΩΜΑ: σπιράλ πάνω στην πλάκα, πριν από το γέμισμα (μόνο τοίχος TV και ΒΔ γωνία)", lambda v: r(v, FLOORC, 2.3, [5, 1.6, 1, 1.6]))
     L["e_drop"] = ("Κατέβασμα μέσα σε τοίχο / ντουλάπα (τελεία) · άνοδος από το πάτωμα (σταυρός)", lambda v: (D.drop(v, 0.12, 0, col=PL.WALLC, r=0.045), D.drop(v, 0.30, 0, col=FLOORC, r=0.045, up=True)))
-    L["e_hole"] = ("ΟΠ χιτώνιο Ø75 μέσα σε δοκάρι – τα ασθενή περνούν μόνο από εκεί, σε δικό τους σπιράλ", lambda v: (v.rect(0.06, -0.045, 0.36, 0.045, stroke=HOLEC, lw=1.25)))
+    L["e_hole"] = ("ΚΔ διέλευση ΚΑΤΩ από δοκάρι (καθαρό 3,75 cm) – τα ασθενή περνούν μόνο από εκεί, σε δικό τους σπιράλ",
+                   lambda v: v.rect(0.10, -0.06, 0.32, 0.06, fill=tint(HOLEC, 0.80), stroke=HOLEC, lw=1.1))
 
 
 def sheet_08(no="ΗΛ-08"):
@@ -1328,7 +1361,7 @@ def sheet_08(no="ΗΛ-08"):
     lost = [p["id"] for p in WP if not p["pts"]]
     assert not lost, "ασθενή χωρίς διαδρομή από το κέντρο ασθενών: %s" % lost
     Lm = {p["id"]: sum(math.sqrt(sum((b_[k] - a_[k]) ** 2 for k in range(3))) for a_, b_ in zip(p["pts"], p["pts"][1:])) for p in WP}
-    H = {h["id"]: h for h in CK.holes()}
+    H = {u["id"]: u for u in CK.unders()}
     def fn(v):
         for k, r, th in (LOOPS if M.SHOW_HVAC else []):
             D.zone(v, r, ZCOL[th], alpha=0.10, stroke=False)
@@ -1336,6 +1369,7 @@ def sheet_08(no="ΗΛ-08"):
         PL.beams_quiet(v, names=True)
         v.rect(*SHAFT_R, fill=(0.80, 0.92, 0.89), stroke=DAT, lw=0.7)
         D.halo_text(v, 10.375, 2.64, "shaft Η/Μ", size=4.8, color=DAT)
+        _unders(v, labels=False, only=WEAK_UNDERS)          # R26: η ζώνη κάτω από τις γραμμές
         L, drops = _layers(WP)
         _strokes(v, L.get("floor", []), FLOORC, 2.3, [5, 1.6, 1, 1.6])
         _strokes(v, L.get("thin", []), DAT, 0.95)
@@ -1350,14 +1384,7 @@ def sheet_08(no="ΗΛ-08"):
                     P._arrow(X0 + (X1 - X0) * 0.5, Y0 + (Y1 - Y0) * 0.5, math.degrees(math.atan2(Y1 - Y0, X1 - X0)), 2.9, DAT)
         for (x, y), up in sorted(drops.items()):
             D.drop(v, x, y, col=FLOORC if up else PL.WALLC, r=0.042, up=up)
-        for hid in WEAK_HOLES:                              # τα χιτώνια από τα οποία περνούν ασθενή
-            h = H[hid]; r = h.get("d", 0.075) / 2 + 0.012
-            x0, y0, x1, y1 = (h["x"] - r, h["y"] - 0.15, h["x"] + r, h["y"] + 0.15) if h["horiz"] else (h["x"] - 0.15, h["y"] - r, h["x"] + 0.15, h["y"] + r)
-            v.rect(x0, y0, x1, y1, stroke=(1, 1, 1), lw=2.6); v.rect(x0, y0, x1, y1, stroke=HOLEC, lw=1.25)
-            dx, dy = WEAK_HOLE_LAB.get(hid, HOLE_LAB[hid])
-            ax, ay = (h["x"], y0 if dy < 0 else y1) if h["horiz"] else (x1 if dx > 0 else x0, h["y"])
-            v.line(ax, ay, h["x"] + dx, h["y"] + dy, color=HOLEC, lw=0.55)
-            X2, Y2 = v.p(h["x"] + dx, h["y"] + dy); P.pill(X2, Y2, hid, None, HOLEC, "c", 5.6)
+        _unders(v, only=WEAK_UNDERS, lab=WEAK_UNDER_LAB, rects=False)     # R26: οι διελεύσεις κάτω από τα δοκάρια από τις οποίες περνούν ασθενή
         for (x, y, rot) in WEAK_TRUNK_LAB:
             y = (M.Y_W - 0.085) if y is None else y
             X, Y = v.p(x, y); ptext(X, Y, "ασθενή από το shaft", 4.5, "Inter-SemiBold", DAT, "c", rot, True, pad=0.8)
@@ -1411,10 +1438,10 @@ def sheet_08(no="ΗΛ-08"):
     rows += [[m[0], "κίνησης (συναγερμός)", "οροφή", "%s · %s" % (fz(m[1]), fz(m[2])), "καθιστικό"] for m in M.MOTION]
     rows += [["", "βρόχος πυρανίχνευσης", "", "", " → ".join(M.FIRE_LOOP)]]
     y = D.table(P.PX - 4, y - 5, [20, 58, 22, 44, w - 144], rows, head=["", "ΑΝΙΧΝΕΥΤΗΣ ΟΡΟΦΗΣ", "", "x · y (m)", "ΧΩΡΟΣ"], size=4.9, lead=5.8, pad=1.4, bold_first=True)
-    # ---- χιτώνια δοκών και σπιράλ δαπέδου με ασθενή
+    # ---- διελεύσεις κάτω από δοκάρι και σπιράλ δαπέδου με ασθενή
     rows = [[hid, H[hid]["beam"], "%s → %s: %s" % (H[hid].get("frm_w", H[hid]["frm"]), H[hid].get("to_w", H[hid]["to"]),
-                                                  " · ".join(q[0] for q in H[hid]["lines"] if M.weak_name(q[0], q[3]) and not _hv(q[0])))] for hid in WEAK_HOLES]
-    y = D.table(P.PX - 4, y - 5, [18, 22, w - 40], rows, head=["", "ΔΟΚΟΣ", "ΧΙΤΩΝΙΟ Ø75 – ΑΠΟ → ΠΡΟΣ: ΤΑ ΑΣΘΕΝΗ ΠΟΥ ΠΕΡΝΟΥΝ (σε δικό τους σπιράλ)"], size=4.9, lead=5.8, pad=1.5, bold_first=True, zebra=True, head_fill=HOLEC)
+                                                  " · ".join(q[0] for q in H[hid]["lines"] if M.weak_name(q[0], q[3]) and not _hv(q[0])))] for hid in WEAK_UNDERS]
+    y = D.table(P.PX - 4, y - 5, [18, 22, w - 40], rows, head=["", "ΔΟΚΟΣ", "ΚΑΤΩ ΑΠΟ ΤΟ ΔΟΚΑΡΙ (καθαρό 3,75 cm) – ΑΠΟ → ΠΡΟΣ: ΤΑ ΑΣΘΕΝΗ ΠΟΥ ΠΕΡΝΟΥΝ (σε δικό τους σπιράλ)"], size=4.9, lead=5.8, pad=1.5, bold_first=True, zebra=True, head_fill=HOLEC)
     rows = [[f["id"], " · ".join("Ø%d %s" % (d_, t_) for t_, d_ in _tubes(f, True))] for f in M.FLOOR_RUNS if _tubes(f, True)]
     y = D.table(P.PX - 4, y - 5, [22, w - 22], rows, head=["", "ΣΤΟ ΠΑΤΩΜΑ – σπιράλ ασθενών πάνω στην πλάκα, πριν από το γέμισμα"], size=4.9, lead=5.8, pad=1.5, bold_first=True, zebra=True, head_fill=FLOORC)
     assert y > 110, "%s: η δεξιά στήλη ξεχειλίζει (%.0f)" % (no, y)
@@ -1514,8 +1541,6 @@ def fixtures():
         ("Φ12", "Στεγανό φωτιστικό τοίχου εξώστη", "%d τεμ." % wl("ext"), "ΕΤ1 χαμηλό, +0,55, έξω από τον τοίχο της TV · IP65 · 8–10 W · 3000 K · φως προς τα κάτω"),
         ("Φ13", "Φωτιστικό ασφαλείας", "%d τεμ." % len(M.EMERGENCY), "αυτόνομο 1 h, πάνω από την πόρτα εισόδου"),
         ("Φ14", "LED σκοτίας λουτρού", "%s m" % fz(led.get("LED5", 0), 1), "ταινία 24 V IP65 ≈ 9,6 W/m · 3000 K σε προφίλ, μέσα στη σκοτία 8 cm της οροφής κατά μήκος του ανατολικού τοίχου"),
-        ("Φ15", "Κρυφό LED σκοτίας κούτελου (LED6)", "%s m" % fz(led.get("LED6", 0), 1), "ταινία 24 V ≈ 9,6 W/m · 2700 K · CRI ≥ 90 σε προφίλ, μέσα στη σκοτία της μετώπης της λωρίδας του κλιματιστικού (πάνω από το slot) · "
-         "dimmable · τροφοδοτικό 24 V ≥ %d W στο κενό της λωρίδας, κάτω από τη θυρίδα ΘΕ1" % M.LED_PSU["w"]),
     ]
 
 
@@ -1637,7 +1662,9 @@ def _tube_txt(lst, hole=None):
 
 
 def sheet_12(no="ΗΛ-12"):
-    H = [h for h in CK.holes() if M.SHOW_HVAC or h["kind"] != "hvac"]
+    """R26 (Γιάννης 15/12: «να ξεχάσουμε τις οπές»): ΚΑΝΕΝΑ χιτώνιο – η οροφή σαλονιού · κουζίνας · χωλ στο +2,43, ίσα με τα περιμετρικά δοκάρια· κάτω από τις Δ3.1 / Δ9.1
+    (κάτω παρειά +2,48) μένουν 3,75 cm καθαρά πάνω από τη γυψοσανίδα → εκεί περνούν τα καλώδια, σε μία στρώση, στις δηλωμένες διελεύσεις ΚΔ (M.UNDERS)."""
+    H = [u for u in CK.unders() if M.SHOW_HVAC or u["kind"] != "hvac"]
     def fn(v):
         _routes(v)
         for p_ in M.PASSES:                                 # R22: τα περάσματα του πίνακα «ΤΑ ΑΛΛΑ ΠΕΡΑΣΜΑΤΑ» φαίνονται και στην κάτοψη
@@ -1645,28 +1672,26 @@ def sheet_12(no="ΗΛ-12"):
                 x0, y0, x1, y1 = p_["rect"]; lx, ly = p_["lab"]
                 v.line(lx, ly, min(max(lx, x0), x1), min(max(ly, y0), y1), color=BEAMC, lw=0.6)
                 X, Y = v.p(lx, ly); P.pill(X, Y, p_["id"], None, BEAMC, "c", 5.6)
-    PL._plan(fn, "ΣΩΛΗΝΩΣΕΙΣ ΟΡΟΦΟΥ – ΤΙ ΠΕΡΝΑ ΑΠΟ ΚΑΘΕ ΟΠΗ ΚΑΙ ΚΑΘΕ ΠΕΡΑΣΜΑ", quiet=True)
-    y = P._head(P.TOP - 22, "ΧΙΤΩΝΙΑ Ø75 (ΟΠ2 Ø90) ΣΤΑ ΔΟΚΑΡΙΑ – ΘΕΣΗ ΓΙΑ ΤΟ ΚΑΛΟΥΠΙ" if M.SHOW_HVAC else "ΧΙΤΩΝΙΑ Ø75 ΣΤΑ ΔΟΚΑΡΙΑ – ΘΕΣΗ ΓΙΑ ΤΟ ΚΑΛΟΥΠΙ")
+    PL._plan(fn, "ΣΩΛΗΝΩΣΕΙΣ ΟΡΟΦΟΥ – ΧΩΡΙΣ ΧΙΤΩΝΙΑ: ΤΙ ΠΕΡΝΑ ΚΑΤΩ ΑΠΟ ΚΑΘΕ ΔΟΚΑΡΙ ΚΑΙ ΑΠΟ ΚΑΘΕ ΠΕΡΑΣΜΑ", quiet=True)
+    y = P._head(P.TOP - 22, "ΔΙΕΛΕΥΣΕΙΣ ΚΑΤΩ ΑΠΟ ΔΟΚΑΡΙ – ΘΕΣΗ (χωρίς χιτώνια)")
     rows = []
-    for h in H:
-        bn, sec, x0, y0, x1, y1 = [b_ for b_ in M.A.BEAMS if b_[0] == h["beam"]][0]
-        if h["horiz"]:
-            pos = "%s m από τη δυτική κολόνα (Κ10) · %s m από την Κ3" % (fz(h["x"] - x0, 2), fz(x1 - h["x"], 2))
+    for u in H:
+        bn, sec, x0, y0, x1, y1 = [b_ for b_ in M.A.BEAMS if b_[0] == u["beam"]][0]
+        a_, b_ = u["span"]
+        if u["horiz"]:
+            pos = "%s – %s m από τη δυτική κολόνα (Κ10) · πλάτος %s" % (fz(a_ - x0, 2), fz(b_ - x0, 2), fz(b_ - a_, 2))
         else:
-            pos = "%s m από την Κ3 (βόρεια) · %s m από την Κ8" % (fz(h["y"] - y0, 2), fz(y1 - h["y"], 2))
-        rows.append([h["id"], h["beam"], pos])
-    y = D.table(P.PX - 4, y + 2, [18, 22, P.PW - 40 + 8], rows, head=["", "ΔΟΚΟΣ", "ΚΕΝΤΡΟ ΟΠΗΣ ΚΑΤΑ ΜΗΚΟΣ ΤΟΥ ΔΟΚΑΡΙΟΥ"], size=4.9, lead=5.9, pad=1.8, bold_first=True)
-    if M.SHOW_NOTES:
-        txt(P.PX - 2, y - 7, "Ύψος: κέντρο 25 cm κάτω από την άνω στάθμη της πλάκας = μέση του ύψους (δοκάρια 30/50).", size=5.0, color=MUTE)
-        txt(P.PX - 2, y - 13.5, "Κάθετα στο δοκάρι, σε όλο το πλάτος του. Χιτώνιο PVC Ø75 (καθαρό 70 mm) – η ΟΠ2 Ø90 (καθαρό 85).", size=5.0, color=MUTE)
-    y = P._head(y - (30 if M.SHOW_NOTES else 14), "ΤΙ ΠΕΡΝΑ ΑΠΟ ΚΑΘΕ ΟΠΗ")
+            pos = "%s – %s m από την Κ3 (βόρεια) · πλάτος %s" % (fz(a_ - y0, 2), fz(b_ - y0, 2), fz(b_ - a_, 2))
+        rows.append([u["id"], "%s %s" % (u["beam"], sec), pos, "%s\n%s mm" % (fz(u["soff"]), fz(u["clear"] * 1000, 1))])
+    y = D.table(P.PX - 4, y + 2, [18, 30, P.PW - 76 + 8, 28], rows, head=["", "ΔΟΚΟΣ", "ΖΩΝΗ ΚΑΤΑ ΜΗΚΟΣ ΤΟΥ ΔΟΚΑΡΙΟΥ", "κ.π.\nκαθαρό"], size=4.9, lead=5.9, pad=1.8, bold_first=True)
+    y = P._head(y - 14, "ΤΙ ΠΕΡΝΑ ΚΑΤΩ ΑΠΟ ΚΑΘΕ ΔΟΚΑΡΙ (σε μία στρώση, δίπλα-δίπλα)")
     rows, colors = [], {}
     for i, h in enumerate(H):
         ln_ = [q for q in h["lines"] if not _hv(q[0]) and (M.SHOW_WEAK or not M.weak_name(q[0], q[3]))]
         rows.append([h["id"], _hole_use(h) + "\n%s → %s" % (h["frm"], _hole_to(h)), ", ".join(("%d × %s" % (n_, nm)) if n_ > 1 else nm for nm, d_, n_, k_ in ln_) + ".",
-                     "%d\n%d %%" % (h["ncab"], round(h["fill"] * 100)) if M.SHOW_HVAC else "%d" % sum(q[2] for q in ln_)])
-        colors[i] = tint(DAT, 0.86) if h["kind"] == "weak" else (tint(FEED, 0.86) if h["kind"] == "feed" else (tint(HVC, 0.86) if h["kind"] == "hvac" else tint(PWR, 0.88)))
-    y = D.table(P.PX - 4, y + 2, [18, 62, P.PW - 102 + 8, 22], rows, head=["", "ΤΙ / ΑΠΟ → ΠΡΟΣ", "ΤΙ ΠΕΡΝΑ ΑΚΡΙΒΩΣ (τεμάχια × είδος)", "τεμ.\nγεμ." if M.SHOW_HVAC else "τεμ."], size=4.9, lead=5.9, pad=1.8, bold_first=True, colors=colors, zebra=False)
+                     "%d" % sum(q[2] for q in ln_)])
+        colors[i] = tint(FEED, 0.86) if h["kind"] == "feed" else (tint(HVC, 0.86) if h["kind"] == "hvac" else tint(PWR, 0.88))
+    y = D.table(P.PX - 4, y + 2, [18, 62, P.PW - 102 + 8, 22], rows, head=["", "ΤΙ / ΑΠΟ → ΠΡΟΣ", "ΤΙ ΠΕΡΝΑ ΑΚΡΙΒΩΣ (τεμάχια × είδος)", "τεμ."], size=4.9, lead=5.9, pad=1.8, bold_first=True, colors=colors, zebra=False)
     y = P._head(y - 16, "ΤΑ ΑΛΛΑ ΠΕΡΑΣΜΑΤΑ (μέσα από τοίχους / ντουλάπες)")
     rows = []
     for p_ in M.PASSES:
@@ -1677,15 +1702,14 @@ def sheet_12(no="ΗΛ-12"):
     rows = [[a_, b_ + "."] for a_, b_ in M.HOLES_NO]
     if M.SHOW_NOTES:
         y = D.table(P.PX - 4, y - 4, [62, P.PW - 62 + 8], rows, head=["ΧΩΡΙΣ ΟΠΗ", "ΤΙ ΓΙΝΕΤΑΙ ΕΚΕΙ"], size=4.9, lead=5.9, pad=1.8, bold_first=True)
-    notes = ["Γέμισμα = διατομή καλωδίων / καθαρή διατομή χιτωνίου (Ø70). Όριο 60 % (χιτώνιο 30 cm). Ασθενή δίπλα σε ισχυρά μόνο μέσα σε δικό τους σπιράλ.",
-             "ΟΠ2 (R23): ΜΟΝΟ τα ψυκτικά – σωλήνας αερίου 5/8″ με μόνωση 9 mm (Ø34) και υγρού 1/4″ (Ø24), δίπλα-δίπλα στο πάνω μέρος του χιτωνίου: προς το Υπν.2 (οροφή +2,70, χωρίς κούτελο) "
-             "το κάτω 2,75 cm του στομίου είναι κάτω από τη γυψοσανίδα – μένουν 6,25 cm. Η αποχέτευση Ø32 δεν περνά από εδώ (σιφώνι μπροστινού μπαλκονιού).",
-             "Όροφοι που δεν έχουν χυθεί: χιτώνιο στο καλούπι. Αν κάποιος έχει ήδη χυθεί: καρότο με ανίχνευση σιδήρων, μόνο με τον στατικό."]
+    notes = ["Χωρίς χιτώνια (R26): η γυψοσανίδα της οροφής περνά κολλητά κάτω από όλα τα δοκάρια· κάτω από τις Δ3.1 / Δ9.1 μένουν 3,75 cm – σπιράλ έως Ø32 σε μία στρώση, "
+             "δίπλα-δίπλα, ΜΟΝΟ στις ζώνες ΚΔ. Το σπιράλ δεν διακόπτεται κάτω από το δοκάρι· στερέωση στο δοκάρι με κλιπ, ΠΡΙΝ κλείσει η οροφή.",
+             "ΚΔ1: μέσα από την κορυφή του τοίχου της πόρτας εισόδου (προς το κλιμακοστάσιο) – σφράγισμα με πυράντοχη μαστίχη και στις δύο πλευρές."]
     y -= 10
     for s_ in (notes if M.SHOW_NOTES else []):
         y = D.para(P.PX - 2, y, s_, P.PW + 4, size=5.2, color=MUTE, bullet="•") - 2
-    assert y > 150, "ΗΛ-12: η δεξιά στήλη ξεχειλίζει (%.0f)" % y
-    PL._finish(no, "ΣΩΛΗΝΩΣΕΙΣ ΟΡΟΦΟΥ – ΟΠΕΣ ΚΑΙ ΠΕΡΑΣΜΑΤΑ", "Χιτώνια Ø75 ΟΠ1–ΟΠ5 (ΟΠ2 Ø90): θέση και τι περνά · λοιπά περάσματα" if M.SHOW_HVAC else "Χιτώνια Ø75 %s: θέση και τι περνά · λοιπά περάσματα" % " · ".join(h["id"] for h in H))
+    assert y > 150, "%s: η δεξιά στήλη ξεχειλίζει (%.0f)" % (no, y)
+    PL._finish(no, "ΣΩΛΗΝΩΣΕΙΣ – ΚΑΤΩ ΑΠΟ ΔΟΚΑΡΙΑ", "Χωρίς χιτώνια · %s κάτω από τις Δ3.1 / Δ9.1 · λοιπά περάσματα" % " · ".join(u["id"] for u in H))
 
 
 # ================================================================ ΗΛ-13 ΚΑΤΑΚΟΡΥΦΟ ΔΙΑΓΡΑΜΜΑ ΟΙΚΟΔΟΜΗΣ
