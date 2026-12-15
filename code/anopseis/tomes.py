@@ -229,6 +229,17 @@ class Cut:
                 return _zone_slab(A, d["z"], *_pt(self.axis, self.at, u))
         return None
 
+    def slab_name_near(self, u):
+        """R35: όνομα της πλάκας πάνω από το u – και πάνω από τοίχο (η κοντινότερη ζώνη, όπως η slab_bot)."""
+        best, bd = None, 1e9
+        for d in self.zones:
+            a, b = d["u"]
+            dist = 0 if a - EPS <= u <= b + EPS else min(abs(u - a), abs(u - b))
+            if dist < bd:
+                um = min(max(u, a + 1e-3), b - 1e-3)
+                best, bd = _zone_slab(self.A, d["z"], *_pt(self.axis, self.at, um)), dist
+        return best
+
     def soffit(self, u):
         """Χαμηλότερο σημείο του φέροντα οργανισμού πάνω από το u (δοκός ή πλάκα)."""
         s = self.slab_bot(u)
@@ -445,7 +456,10 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
             if w["type"] in BRICK_T:
                 _courses(sv, p, q, -F, zt, 0.20 if w["type"] in ("T1", "T5", "T10") else 0.10, wall_mode)
             sv.poly(pts, stroke=DARK, lw=0.75 if t["thick"] >= 0.09 else 0.5)
-        wl.append(dict(u=(a + b) / 2, id=w["id"], h=min(ztop) + F, w=b - a, type=w["type"], top=min(ztop)))
+        um_ = (a + b) / 2
+        alt_ = getattr(A, "SLAB_ALT", {}).get(cut.slab_name_near(um_)) if abs(min(ztop) - cut.slab_bot(um_)) < 0.002 else None
+        wl.append(dict(u=um_, id=w["id"], h=min(ztop) + F, w=b - a, type=w["type"], top=min(ztop),
+                       alt=(alt_[0].replace(" ", ""), alt_[2] + F) if alt_ else None))      # R35: ύψος του τοίχου και στον όροφο με την άλλη πλάκα
     # θερμοπρόσοψη
     for e in cut.etics:
         a, b = e["u"]
@@ -614,7 +628,9 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
                 continue
             seen.append((m, nm))
             zc = (cut.slab_bot(m) + cut.slab_top(m)) / 2
-            sv.text(m, zc, "πλάκα %s · κάτω παρειά %s" % (nm, fmt(cut.slab_bot(m))), size=4.2, color=DARK, bg=True)
+            alt = getattr(A, "SLAB_ALT", {}).get(nm)          # R35: η ίδια πλάκα με άλλο πάχος σε άλλον όροφο του τυπικού (Α΄ Π8 h24 …)
+            sv.text(m, zc, "πλάκα %s · κάτω παρειά %s" % (nm, fmt(cut.slab_bot(m))) + (" (%s: %s · %s)" % (alt[0], alt[1], fmt(alt[2])) if alt else ""),
+                    size=4.2, color=DARK, bg=True)
     return cut, sv, ceils, wl
 
 
@@ -675,6 +691,9 @@ def annotate(c, A, cut, sv, ceils, wl, mode="ceil"):
             if not wall_mode:
                 void = cut.slab_bot(m) - L
                 sub = "κενό %s cm" % cm(void) if not any(bb["u"][0] - EPS <= m <= bb["u"][1] + EPS for bb in cut.beams) else "κάτω από δοκό"
+                alt = getattr(A, "SLAB_ALT", {}).get(cut.slab_name(m))      # R35: κενό και στον όροφο με την άλλη πλάκα (Α΄ 31 cm)
+                if alt and sub.startswith("κενό"):
+                    sub += " (%s %s)" % (alt[0], cm(alt[2] - L))
                 if b - a >= sv.tw(sub, 4.2) + 0.04:
                     sv.text(m, L - 0.235, sub, size=4.2, color=GREY, bg=True)
         else:
@@ -790,7 +809,7 @@ def annotate(c, A, cut, sv, ceils, wl, mode="ceil"):
     zl = -F - SLAB_FLOOR_SHOW - 0.10
     last = [-9, -9, -9]
     for w in sorted(wl, key=lambda d: d["u"]):
-        s = w["id"] if not wall_mode else "%s · %s" % (w["id"], fmt(w["h"], False))
+        s = w["id"] if not wall_mode else "%s · %s" % (w["id"], fmt(w["h"], False)) + (" (%s %s)" % (w["alt"][0], fmt(w["alt"][1], False)) if w.get("alt") else "")
         size = 4.4
         tw = sv.tw(s, size, "Inter-SemiBold") + 0.06
         row = 0

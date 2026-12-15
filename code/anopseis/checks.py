@@ -294,6 +294,24 @@ def run():
             seg = route.intersection(box(*bm[2:]).buffer(-0.002))
             if seg.length > 0.005 and all(abs(q[0] - h["x"]) <= h["d"] / 2 - 0.01 + 1e-9 for q in seg.coords):
                 hit = [b_ for b_ in hit if b_ != h["beam"]]; thru.append("%s (%s Ø%d, x %.2f)" % (h["beam"], h["id"], round(h["d"] * 1000), h["x"]))
+        # R35 (ιδιοκτήτης 15/12: οροφή ίσα με το περιμετρικό δοκάρι, χωρίς οπές): ΚΑΤΩ από τους δοκούς του nb["under"] επιτρέπεται όπου η γυψοσανίδα
+        # που περνά κάτω από τη δοκό αφήνει καθαρό ≥ τη διάμετρο του σωλήνα (κ.π. δοκού − στάθμη οροφής − γυψοσανίδα)
+        under = []
+        for bname in [b_ for b_ in hit if b_ in nb.get("under", [])]:
+            bm = [b for b in A.BEAMS if b[0] == bname][0]
+            seg = route.intersection(box(*bm[2:]).buffer(-0.002))
+            lv = max((zone_at(seg.interpolate(t, normalized=True).x, seg.interpolate(t, normalized=True).y) or {"level": 9.0})["level"]
+                     for t in (0.0, 0.25, 0.5, 0.75, 1.0))
+            clear = A.beam_soffit(bm[1]) - lv - C["board"]
+            under.append((bname, clear, clear - nb.get("od", 0.0)))
+            hit = [b_ for b_ in hit if b_ != bname]
+        if under:
+            bad_u = [u_ for u_ in under if u_[2] < 0]
+            add(nb["id"], "Κλιματισμός", nb["text"], "κάτω από δοκό μόνο όπου χωρά ο σωλήνας (%s) – R35, χωρίς οπές" % nb.get("od_txt", ""),
+                ("περνά κάτω από: " + ", ".join(hit) + " · ") * bool(hit) +
+                " · ".join("κάτω από τη %s: καθαρό %.1f mm · περιθώριο %+.1f mm" % (b_, c_ * 1000, m_ * 1000) for b_, c_, m_ in under),
+                "ΑΠΟΚΛΙΣΗ" if (hit or bad_u) else ("ΟΡΙΑΚΟ" if any(m_ < 0.010 for _, _, m_ in under) else "OK"))
+            continue
         add(nb["id"], "Κλιματισμός", nb["text"], "καμία διέλευση ΚΑΤΩ από δοκό (ιδιοκτήτης 18/11) · μέσα από δοκό μόνο σε χιτώνιο (R26)",
             ("περνά κάτω από: " + ", ".join(hit)) if hit else ("μήκος %s m · " % ("%.2f" % route.length).replace(".", ",") +
             ("ΜΕΣΑ από τη %s – %s" % (", ".join(thru), "εγκεκριμένο από τον στατικό" if getattr(A, "HOLES_APPROVED", False) else "εκκρεμεί έγκριση στατικού")
@@ -782,7 +800,10 @@ def run():
         marg = mean - hr["hmin"]
         add(hr["code"], "Στάθμες", "Κτιριοδομικός – ελεύθερο ύψος: %s" % hr["name"],
             ("μέσο ύψος (όγκος / εμβαδόν) ≥ %.2f · τοπικά ≥ 2,00" % hr["hmin"]).replace(".", ","), txt.replace(".", ","),
-            "OK" if (marg > 0.010 and low >= 2.0) else ("ΟΡΙΑΚΟ" if (marg >= 0 and low >= 2.0) else "ΑΠΟΚΛΙΣΗ"))
+            "OK" if (marg > 0.010 and low >= 2.0) else ("ΟΡΙΑΚΟ" if (marg >= 0 and low >= 2.0) else
+                                                         ("ΕΓΚΕΚΡ." if hr.get("owner") and low >= 2.0 else "ΑΠΟΚΛΙΣΗ")))
+        if marg < 0 and hr.get("owner"):            # R35: η απόκλιση γράφεται δίπλα στην εντολή του ιδιοκτήτη
+            rows[-1] = rows[-1][:4] + (rows[-1][4] + " – " + hr["owner"],) + rows[-1][5:]
 
     # ------------------------------------------------ 7. αλλαγές στάθμης (προδ. 5, 6)
     levels = sorted({z["level"] for z in A.ZONES})
@@ -792,7 +813,7 @@ def run():
     return rows
 
 
-MODELS = {"gf": "gf_anopsi", "b1": "b1_anopsi", "f4": "f4_anopsi", "s": "s_anopsi"}
+MODELS = {"gf": "gf_anopsi", "b1": "b1_anopsi", "a1": "a1_anopsi", "f4": "f4_anopsi", "s": "s_anopsi"}
 
 if __name__ == "__main__":
     import os

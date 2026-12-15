@@ -42,7 +42,7 @@ def main():
         run("τοιχοποιίες %s – γωνίες" % k, [py, "check_corners.py", k], tx, ok_if=lambda o: "κλειστές τρύπες: 0" in o and "εγκοπές (ομάδες ~10 cm): 0" in o)
     run("τοιχοποιίες – πόρτες / έπιπλα / σκάλες / εμβαδά", [py, "qa_toixoi.py"], HERE)
     an = os.path.join(CODE, "anopseis")
-    for k in ("gf", "b1", "f4", "s"):
+    for k in ("gf", "b1", "a1", "f4", "s"):        # R35: a1 = ο Α΄ με τις πλάκες του Σ4 (Π8 h24)
         run("ανόψεις %s – checks.py" % k, [py, "checks.py", k], an, ok_if=lambda o: "ΑΠΟΚΛΙΣΗ" not in o.splitlines()[-1])
     run("ανόψεις – διαστάσεις / ντουλάπες / βάση", [py, "qa_anopseis.py"], HERE)
     xa = os.path.join(CODE, "xylotypoi_A3")
