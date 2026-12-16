@@ -22,6 +22,12 @@ SLAB_ALT = {}
 SLAB_ALT_CEIL = {}
 LEVEL_ALT = {}
 LV_LIVING = round(SLABS["Π8 h20"] - 0.10, 2)                # +2,64
+
+# αποχέτευση ΚΜ1: η αντλία την ανεβάζει κολλητά στην Π8 h24 (+2,74) → ο άξονας 4 cm χαμηλότερα από τους Β΄ · Γ΄ (μόνο κείμενα – ο έλεγχος
+# ΣΥ-ΚΛΙΣΗ διαβάζει την πλάκα της ζώνης)
+COND_START = SLABS["Π8 h20"] - COND_PUMP["top_gap"] - COND_PIPE["od"] / 2
+COND_END_Z = COND_START - COND_SLOPE * B._CLEN
+COND_END_TXT = ("%+.2f" % COND_END_Z).replace(".", ",")
 assert abs(LV_LIVING - 2.64) < 1e-9
 
 ZONES = copy.deepcopy(B.ZONES)

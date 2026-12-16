@@ -138,10 +138,14 @@ def bind(model):
         a0, a1 = sorted((c["at"], c["at"] + c["into"] * c["d"]))
         r = (a0, c["span"][0], a1, c["span"][1]) if c["axis"] == "x" else (c["span"][0], a0, c["span"][1], a1)
         G["coves"].append((c["id"], r, lv[c["lo"]], lv[c["hi"]]))
+        G.setdefault("cove_floor", {})[c["id"]] = lv[c["hi"]] - c.get("h", lv[c["hi"]] - lv[c["lo"]])     # R27: πάτος της σκοτίας = στέγη − ύψος της (Β΄ +2,56 · Α΄ +2,52)
     G["ducts"] = []
     for nm, r in A.DUCTS:
         m = re.search(r"(\d+)×(\d+)", nm)
         G["ducts"].append((nm, tuple(r), (int(m.group(2)) / 1000.0) if m else 0.20))
+    # R27 (ανόψεις R36): το plenum ΚΡΕΜΕΤΑΙ όσο το slot της σκοτίας – η πάνω του παρειά 2 cm πάνω από το slot (Β΄ +2,69 · Α΄ +2,65)· αν δεν υπάρχει slot σκοτίας, πάνω στη γυψοσανίδα
+    sl = [d["z"][1] for d in A.DIFFUSERS if d.get("cove") and d.get("z")]
+    G["duct_top"] = (max(sl) + 0.02) if sl else None
 
 
 def conc_at(x, y, tol=-0.002):
@@ -341,8 +345,9 @@ def _m_cove(x, y, z):
     """R24: μέσα σε σκοτία (μόνο το καλώδιο της ταινίας LED της): από τον πάτο της ως λίγο πάνω από τη στέγη της (εκεί περνά τη γυψοσανίδα της στέγης)."""
     for cid, r, lo, hi in G["coves"]:
         if _in(r, x, y, 0.004):
-            if z < lo + BOARD - 0.002:
-                return "κάτω από τον πάτο της σκοτίας %s (+%s)" % (cid, f(lo))
+            fl = G.get("cove_floor", {}).get(cid, lo)
+            if z < fl + BOARD - 0.002:
+                return "κάτω από τον πάτο της σκοτίας %s (+%s)" % (cid, f(fl))
             if z > hi + BOARD + RC + 0.03:
                 return "πάνω από τη στέγη της σκοτίας %s (+%s) – εκεί είναι κενό ψευδοροφής" % (cid, f(hi))
             return None
@@ -832,7 +837,7 @@ def run():
     clash = []; over_d = set()
     for nm, r, dh in G["ducts"]:
         zn = zone_at((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
-        ztop = (zn[1] if zn else 2.48) + BOARD + dh
+        ztop = max((zn[1] if zn else 2.48) + BOARD + dh, G.get("duct_top") or 0.0)
         for k, i, pts, hv in paths:
             for a, b in zip(pts, pts[1:]):
                 m = a[3][0] if isinstance(a[3], (tuple, list)) else a[3]
@@ -850,8 +855,9 @@ def run():
     clash = sorted(set(clash))
     if G["ducts"]:
         res.append(("ΕΜΠΟΔΙΑ", "PLENUM", "ΛΑΘΟΣ" if clash else "OK", ("δέσμη μέσα από το plenum της ΚΜ1: " + " · ".join(clash[:4])) if clash else
-                    "καμία δέσμη μέσα από το κανάλι-plenum της ΚΜ1 (x %s–%s, ύψος %d cm)· περνούν ΠΑΝΩ του, στα %s cm ως την πλάκα: %s"
-                    % (f(G["ducts"][0][1][0]), f(G["ducts"][0][1][2]), round(G["ducts"][0][2] * 100), f((slab_bottom((G["ducts"][0][1][0] + G["ducts"][0][1][2]) / 2, 6.0) - (2.48 + BOARD + G["ducts"][0][2])) * 100, 2),
+                    "καμία δέσμη μέσα από το κανάλι-plenum της ΚΜ1 (x %s–%s, ύψος %d cm, πάνω παρειά +%s)· περνούν ΠΑΝΩ του, στα %s cm ως την πλάκα: %s"
+                    % (f(G["ducts"][0][1][0]), f(G["ducts"][0][1][2]), round(G["ducts"][0][2] * 100), f(ztop, 3),
+                       f((slab_bottom((G["ducts"][0][1][0] + G["ducts"][0][1][2]) / 2, 6.0) - ztop) * 100, 2),
                        ", ".join(sorted(over_d)) or "—")))
     # R24 – ΕΣΟΧΕΣ ΚΟΥΡΤΙΝΩΝ (ανόψεις A.CURTAINS, ανοιχτές ως την πλάκα): καμία διαδρομή δεν μπαίνει στο ίχνος τους πάνω από το ύψος της κάσας (εκεί θα φαινόταν) –
     # ό,τι πάει στα κουφώματα (ρολά, διακόπτες εξωστών, επαφές, φώτα εξωστών) περνά ΜΕΣΑ στην επένδυση / τον τοίχο δίπλα στην εσοχή ή από έξω
@@ -889,7 +895,7 @@ def run():
             bad.append("το τροφοδοτικό δεν είναι κάτω από θυρίδα επίσκεψης")
         res.append(("ΕΜΠΟΔΙΑ", "ΣΚΟΤΙΑ", "ΛΑΘΟΣ" if bad else "OK", ("σκοτία %s: " % cid + " · ".join(bad)) if bad else
                     "σκοτία %s (x %s–%s · y %s–%s, πάτος +%s, στέγη +%s): μέσα της μόνο η ταινία %s και το καλώδιό της (%s)· οι κορμοί περνούν πάνω από τη στέγη της· τροφοδοτικό 24 V κάτω από τη θυρίδα %s"
-                    % (cid, f(r[0]), f(r[2]), f(r[1]), f(r[3], 3), f(lo + BOARD, 4), f(hi), led[0][0], ins[0], hat[0])))
+                    % (cid, f(r[0]), f(r[2]), f(r[1]), f(r[3], 3), f(G.get("cove_floor", {}).get(cid, lo), 3), f(hi), led[0][0], ins[0], hat[0])))
     # ---- ΣΧΕΔΙΟ: τι τυπώνεται στα φύλλα περασμάτων
     try:
         import el_sheets as SH
@@ -957,7 +963,18 @@ def report():
 
 
 if __name__ == "__main__":
+    import sys as _sys, os as _os
+    if "--a1" in _sys.argv:
+        # R27: ΤΟ ΙΔΙΟ μοντέλο (ίδιοι τοίχοι, σημεία, διαδρομές) πάνω στις ανόψεις του Α΄ (a1_anopsi: Π8 h24 – κ.π. +2,74 · καθιστικό +2,64): τα ύψη του σαλονιού
+        # (ZH / ZS / ZHR) διαβάζονται από την πλάκα του μοντέλου ανόψεων → εδώ ελέγχονται με τις πλάκες του Α΄.
+        _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "anopseis"))
+        import b1_anopsi as _b1a, a1_anopsi as _a1a          # noqa: F401
+        _sys.modules["b1_anopsi"] = _a1a
     import b1_el
+    if "--a1" in _sys.argv:
+        assert b1_el.A.__name__ == "a1_anopsi", "ο έλεγχος του Α΄ δεν πήρε τις ανόψεις του Α΄"
+        print("ΕΛΕΓΧΟΣ Α΄ (a1_anopsi): πλάκα Π8 +%s · καθιστικό +%s · ZH +%s · ZS +%s · ZHR +%s" % (
+            f(b1_el.SLAB_LIV), f([z_ for z_ in b1_el.A.ZONES if z_["id"] == "Ζ1"][0]["level"]), f(b1_el.ZH, 3), f(b1_el.ZS, 3), f(b1_el.ZHR, 3)))
     bind(b1_el)
     R, bad = report()
     for g, c, st, t in R:

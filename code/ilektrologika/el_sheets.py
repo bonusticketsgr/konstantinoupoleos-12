@@ -398,7 +398,7 @@ def sheet_04(no="ΗΛ-04"):
         PL.lights(v, labels=True, groups=True)
         PL.panel(v, lab=False)
     PL._plan(fn, "ΦΩΤΙΣΜΟΣ – ΚΑΤΟΨΗ ΜΕ ΔΙΑΣΤΑΣΕΙΣ (ΟΠΩΣ ΟΙ ΑΝΟΨΕΙΣ %s · ΦΩΤΙΣΜΟΣ R07)" % A.REV)
-    y = P.legend(["e_spot", "e_spot2", "e_spot44", "e_spot65", "e_pend", "e_led", "e_mir", "e_extc", "e_ext", "e_stairl", "e_grp"] + (["e_det"] if M.SHOW_WEAK else []) + ["e_dimspot"])
+    y = P.legend(["e_spot", "e_spot2", "e_spot44", "e_spot65", "e_pend", "e_led", "e_psu", "e_mir", "e_extc", "e_ext", "e_stairl", "e_grp"] + (["e_det"] if M.SHOW_WEAK else []) + ["e_dimspot"])
     rows = []
     for q in M.SPOTS:
         a, b = _ceil_dist(q[2], q[3])
@@ -599,7 +599,7 @@ TRUNK_TXT = {"ΠΑΡΟΧΗ": "ΠΑΡΟΧΗ 5×16", "ΑΣΘΕΝΗ": "ασθενή
 TRUNK_LAB = {"ΚΝ": [], "ΠΑΡΟΧΗ": [(9.69, 4.05, 90)], "ΑΣΘΕΝΗ": [(9.99, 4.05, 90)],
              "ΚΒ": [(5.72, 3.66, 0)], "ΚΝ2": [(4.575, 7.165, 0)], "ΚΚ": [(11.75, 8.43, 0)], "ΚΜ": [(6.11, 1.50, 90), (8.00, 0.96, 0)], "ΚΥ1": [(2.70, 2.31, 0)], "ΛΓ": [(2.05, 3.81, 0)]}   # κάθε όνομα ΠΑΝΩ από τη γραμμή του
 SHAFT_R = (9.925, 2.85, 10.825, 3.00)
-EXTRA_LAB = {}        # R26: το LED6 (σκοτία) καταργήθηκε· R24: {"LED6": (8.405, 5.49, 90, "LED6 · 24 V")}
+EXTRA_LAB = {"LED6": (8.75, 5.135, 0, "LED6 · 24 V")}        # R27: η διαδρομή των 24 V κατά μήκος του y 5,19 (βόρεια του plenum) · R26: χωρίς · R24: (8.405, 5.49, 90)
 
 
 def _m1(m):
@@ -953,7 +953,7 @@ def _routes(v, tags=True, zoom=False):
                 X, Y = v.p(x, y); P.pill(X, Y, d["id"], None, TAGC, "c", 6.0 if not z else 7.6)
 
 
-LEGK = ["e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_num"]       # R26: χωρίς e_psu (το LED6 καταργήθηκε)
+LEGK = ["e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_psu", "e_num"]       # R27: ξανά e_psu (LED6) · R26: χωρίς
 
 
 def _legk():
@@ -1541,6 +1541,8 @@ def fixtures():
         ("Φ12", "Στεγανό φωτιστικό τοίχου εξώστη", "%d τεμ." % wl("ext"), "ΕΤ1 χαμηλό, +0,55, έξω από τον τοίχο της TV · IP65 · 8–10 W · 3000 K · φως προς τα κάτω"),
         ("Φ13", "Φωτιστικό ασφαλείας", "%d τεμ." % len(M.EMERGENCY), "αυτόνομο 1 h, πάνω από την πόρτα εισόδου"),
         ("Φ14", "LED σκοτίας λουτρού", "%s m" % fz(led.get("LED5", 0), 1), "ταινία 24 V IP65 ≈ 9,6 W/m · 3000 K σε προφίλ, μέσα στη σκοτία 8 cm της οροφής κατά μήκος του ανατολικού τοίχου"),
+        ("Φ15", "Κρυφό LED σκοτίας κούτελου (LED6)", "%s m" % fz(led.get("LED6", 0), 1), "ταινία 24 V ≈ 9,6 W/m · 2700 K · CRI ≥ 90 σε προφίλ, στον πάτο της σκοτίας του κούτελου της λωρίδας "
+         "του κλιματιστικού (πίσω από το κούτελο, κάτω από το slot) · dimmable · τροφοδοτικό 24 V ≥ %d W στο κενό της λωρίδας, κάτω από τη θυρίδα ΘΕ1" % M.LED_PSU["w"]),
     ]
 
 
