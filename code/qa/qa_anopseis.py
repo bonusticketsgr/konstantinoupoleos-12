@@ -10,7 +10,7 @@ import importlib, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "anopseis"))
 sys.path.insert(0, os.path.join(HERE, "..", "toixopoiies"))
-MODELS = {"gf": "gf_anopsi", "b1": "b1_anopsi", "f4": "f4_anopsi", "s": "s_anopsi"}
+MODELS = {"gf": "gf_anopsi", "a1": "a1_anopsi", "b1": "b1_anopsi", "f4": "f4_anopsi", "s": "s_anopsi"}   # R36: και ο Α΄ (δικά του φύλλα)
 TOL = 0.006          # m
 NEAR = 1.50          # πόσο μακριά από το στοιχείο μπορεί να περνά η αλυσίδα
 rows = []

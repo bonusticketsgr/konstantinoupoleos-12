@@ -395,6 +395,13 @@ def _short(z):
     return r.split(" (")[0]
 
 
+def _slab_alt(A, mode):
+    """R36: οι τομές ανόψεων του b1 είναι «Β΄ · Γ΄» (ο Α΄ έχει δικά του φύλλα – a1_anopsi) → SLAB_ALT_CEIL· οι τομές τοιχοποιιών (ένα σχέδιο Α΄ · Β΄ · Γ΄) → SLAB_ALT."""
+    if mode == "ceil" and hasattr(A, "SLAB_ALT_CEIL"):
+        return A.SLAB_ALT_CEIL
+    return getattr(A, "SLAB_ALT", {})
+
+
 def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
     """Σχεδιάζει την τομή με το (u = span[0], z = 0) στο (X0, Y0) pt, k pt/m. Επιστρέφει το Cut."""
     W = A.W
@@ -628,8 +635,8 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
                 continue
             seen.append((m, nm))
             zc = (cut.slab_bot(m) + cut.slab_top(m)) / 2
-            alt = getattr(A, "SLAB_ALT", {}).get(nm)          # R35: η ίδια πλάκα με άλλο πάχος σε άλλον όροφο του τυπικού (Α΄ Π8 h24 …)
-            sv.text(m, zc, "πλάκα %s · κάτω παρειά %s" % (nm, fmt(cut.slab_bot(m))) + (" (%s: %s · %s)" % (alt[0], alt[1], fmt(alt[2])) if alt else ""),
+            alt = _slab_alt(A, mode).get(nm)          # R35: η ίδια πλάκα με άλλο πάχος σε άλλον όροφο του τυπικού (Α΄ Π8 h24 …)
+            sv.text(m, zc, "πλάκα %s · κάτω παρειά %s" % (getattr(A, "SLAB_LABELS", {}).get(nm, nm), fmt(cut.slab_bot(m))) + (" (%s: %s · %s)" % (alt[0], alt[1], fmt(alt[2])) if alt else ""),
                     size=4.2, color=DARK, bg=True)
     return cut, sv, ceils, wl
 
@@ -684,6 +691,9 @@ def annotate(c, A, cut, sv, ceils, wl, mode="ceil"):
         a, b = cl["u"]; L = cl["level"]; z = cl["z"]; m = (a + b) / 2
         st = min(cut.soffit(a + 0.01), cut.soffit(m), cut.soffit(b - 0.01))
         s = A.LEVEL_FMT(L) if hasattr(A, "LEVEL_FMT") else fmt(L)
+        alt_l = getattr(A, "LEVEL_ALT", {}).get(z["id"]) if wall_mode else None     # R36: τομές τοιχοποιιών Α΄ · Β΄ · Γ΄ – η στάθμη του καθιστικού του Α΄
+        if alt_l:
+            s += " (%s %s)" % (alt_l[0], fmt(alt_l[1]))
         size = 6.2 if not wall_mode else 4.8
         w = sv.tw(s, size, "Inter-Bold") + 0.06
         if b - a >= w:
@@ -691,7 +701,7 @@ def annotate(c, A, cut, sv, ceils, wl, mode="ceil"):
             if not wall_mode:
                 void = cut.slab_bot(m) - L
                 sub = "κενό %s cm" % cm(void) if not any(bb["u"][0] - EPS <= m <= bb["u"][1] + EPS for bb in cut.beams) else "κάτω από δοκό"
-                alt = getattr(A, "SLAB_ALT", {}).get(cut.slab_name(m))      # R35: κενό και στον όροφο με την άλλη πλάκα (Α΄ 31 cm)
+                alt = _slab_alt(A, mode).get(cut.slab_name(m))      # R35: κενό και στον όροφο με την άλλη πλάκα (Α΄ 31 cm) · R36: στις ανόψεις μόνο ο Γ΄
                 if alt and sub.startswith("κενό"):
                     sub += " (%s %s)" % (alt[0], cm(alt[2] - L))
                 if b - a >= sv.tw(sub, 4.2) + 0.04:
