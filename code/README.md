@@ -293,3 +293,8 @@ Python (PyMuPDF + Shapely) για τα γεωμετρικά σχέδια ξυλ�
 - `anopseis/tomes.py`: `_slab_alt(A, mode)` · `SLAB_LABELS` · `LEVEL_ALT` μόνο στον τρόπο `wall`.
 - `anopseis/gf_anopsi.py` R18: `LV_LOW` = κάτω παρειά δοκού 30/55 (+2,68) για την κουζίνα / WC / ψευδοδοκό· ΚΜ1 `hmax` 0,235.
 - `ilektrologika/` (R27): ύψη κορμών από την πλάκα του μοντέλου ανόψεων (`SLAB_LIV`, `ZH` / `ZS` / `ZHR`) · `el_audit.py --a1` = ο ίδιος έλεγχος πάνω στο `a1_anopsi` (μέσα στο `build_el.py` και στο `qa/run_all.py`).
+
+## 17/12/2026 – χωρίς πρέκι · φουσκωμένο ντύσιμο Δ3.1 (ανόψεις Β1 R37 / Δ΄ R26 · τοιχοποιίες Β1 R46 / Δ΄ R25 · ηλεκτρολογικά R28)
+- `anopseis/b1_anopsi.py`: `HDR` καταργήθηκε → `HALL_OPEN`, `PUFF = 0.05`· Ζ11 `box=True` +2,43 (y 4,80–5,05)· `KM1_X_CROSS = 9.05`, `KM1_VOID` 5 σημεία. `checks.py` (ΔΟΚ-…): κάτω από δοκό με τοίχο από κάτω → μετρά η ζώνη-κουτί δίπλα.
+- `ilektrologika/b1_el.py`: `Y_CW / Y_CF / Y_CK` (λωρίδες στο κανάλι), `X_EK / X_EF / X_EW` (έξοδοι προς τη λωρίδα), `UNDERS` ΚΔ2 με `along / chan / probe`· `el_checks.unders()` και `el_audit` τα διαβάζουν.
+- Σειρά: `anopseis/build_anopseis.py` → `toixopoiies/build_all.py` → `ilektrologika/build_el.py` · `el_pd.py` · `el_report.py` → `qa/run_all.py`.

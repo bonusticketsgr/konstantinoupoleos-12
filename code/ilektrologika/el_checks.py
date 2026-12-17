@@ -138,7 +138,7 @@ def run():
     zh_ok = (M.ZH - 0.016 >= z1["level"] + 0.0125 + 0.027 - 1e-9) and (M.ZH + 0.016 <= sb1 + 1e-9)
     okr = len(lvs) == 1 and abs(z4["level"] - A.LV_LR) < 0.002 and z1["level"] > A.LV_LR + 0.10 and gap0 >= M.UNDER_CLEAR_MIN - 1e-9 and hdr_ok and zh_ok
     add("Πέρασμα", "ΟΡΟΦΕΣ", "OK" if okr else "ΛΑΘΟΣ",
-        "R27 (ανόψεις %s): λωρίδα · κουζίνα · χωλ · πρέκι Ζ9 του ανοίγματος (ως y %s) στο +%s = κάτω παρειά των περιμετρικών δοκών 30/55 → κάτω από τις Δ3.1 / Δ9.1 (+%s) "
+        "R28 (ανόψεις %s): λωρίδα · κουζίνα · χωλ · ντύσιμο της Δ3.1 στο Υπν.2 (πρέκι: %s) στο +%s = κάτω παρειά των περιμετρικών δοκών 30/55 → κάτω από τις Δ3.1 / Δ9.1 (+%s) "
         "καθαρό %s mm: εκεί περνούν τα καλώδια, ΧΩΡΙΣ χιτώνια · καθιστικό +%s (κενό %s cm ως την πλάκα +%s): κορμοί ΚΟΛΛΗΤΑ ΣΤΗΝ ΠΛΑΚΑ, άξονας +%s – %s cm πάνω από τους "
         "οδηγούς CD 27 της οροφής" % (A.REV, _f(hdr[2]) if hdr else "—", _f(z4["level"]), _f(soff), _f(gap0 * 1000, 1), _f(z1["level"]), _f((sb1 - z1["level"]) * 100, 0),
                                        _f(sb1), _f(M.ZH, 3), _f((M.ZH - 0.016 - (z1["level"] + 0.0125 + 0.027)) * 100, 1)))
@@ -147,7 +147,7 @@ def run():
     od = max(l_[1] for l_ in k3["lines"]) / 1000.0
     mrg = gap0 - od
     add("Πέρασμα", "ΨΥ-Δ3.1", "ΛΑΘΟΣ" if mrg < 0 else ("ΟΡΙΑΚΟ" if mrg < 0.010 else "OK"),
-        "ψυκτικά ΚΜ1 κάτω από τη Δ3.1 στο άνοιγμα του χωλ (x %s, %s): καθαρό %s mm · σωλήνας αερίου με μόνωση 9 mm Ø %d · περιθώριο %s mm – οι δύο σωλήνες δίπλα-δίπλα σε μία "
+        "ψυκτικά ΚΜ1 κάτω από τη Δ3.1, από τη λωρίδα στο Υπν.2 (x %s, %s): καθαρό %s mm · σωλήνας αερίου με μόνωση 9 mm Ø %d · περιθώριο %s mm – οι δύο σωλήνες δίπλα-δίπλα σε μία "
         "στρώση (με μόνωση 13 mm δεν χωρά)" % (_f(k3["x"]), k3["id"], _f(gap0 * 1000, 1), od * 1000, _f(mrg * 1000, 1)))
     wn = [W.bbox(w["pts"]) for w in W.WALLS if w["id"] in ("T2-04", "T2N-01", "T2-06")]
     add("Πέρασμα", "ΤΟΙΧΟΣ-Δ3.1", "OK" if all(abs(b[3] - 5.15) < 0.002 for b in wn) else "ΛΑΘΟΣ", "ο βόρειος τοίχος του καθιστικού ΟΠΩΣ οι τοιχοποιίες %s: παρειά στο 5,15, περασιά με τη δοκό Δ3.1 – "
@@ -528,6 +528,8 @@ def unders():
         soff = A.beam_soffit(sec)
         horiz = (x1 - x0) > (y1 - y0)
         pts = [(u["x"], y0 - 0.12), (u["x"], (y0 + y1) / 2), (u["x"], y1 + 0.12)] if horiz else [(x0 - 0.12, u["y"]), ((x0 + x1) / 2, u["y"]), (x1 + 0.12, u["y"])]
+        if u.get("probe"):          # R28: σημεία μέτρησης της στάθμης (φουσκωμένο ντύσιμο δοκού – η «άλλη πλευρά» είναι το κανάλι, όχι το δωμάτιο)
+            pts = list(u["probe"])
         lv = []
         for (px, py) in pts:
             for zz in A.ZONES:
@@ -537,7 +539,7 @@ def unders():
         ds = [l[1] / 1000.0 for l in u["lines"] for _ in range(l[2])]
         kinds = set(l[3] for l in u["lines"])
         out.append(dict(u, sec=sec, soff=soff, horiz=horiz, lv=L, clear=soff - L - 0.0125, dmax=max(ds), n=len(ds), width=sum(ds) + 0.005 * (len(ds) - 1),
-                        avail=u["span"][1] - u["span"][0], lv_diff=(len(lv) < 3 or max(lv) - min(lv) > 0.002), mixed={"P", "W"} <= kinds))
+                        avail=u.get("chan", u["span"][1] - u["span"][0]), lv_diff=(len(lv) < 3 or max(lv) - min(lv) > 0.002), mixed={"P", "W"} <= kinds))
     return out
 
 

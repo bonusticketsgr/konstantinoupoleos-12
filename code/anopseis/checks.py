@@ -300,8 +300,9 @@ def run():
         for bname in [b_ for b_ in hit if b_ in nb.get("under", [])]:
             bm = [b for b in A.BEAMS if b[0] == bname][0]
             seg = route.intersection(box(*bm[2:]).buffer(-0.002))
-            lv = max((zone_at(seg.interpolate(t, normalized=True).x, seg.interpolate(t, normalized=True).y) or {"level": 9.0})["level"]
-                     for t in (0.0, 0.25, 0.5, 0.75, 1.0))
+            # R37: όπου κάτω από τη δοκό υπάρχει τοίχος γυψοσανίδας (καμία ζώνη), ο σωλήνας περνά από το επάνω μέρος του – μετρά η ζώνη-κουτί δίπλα του
+            zs = [zone_at(seg.interpolate(t, normalized=True).x, seg.interpolate(t, normalized=True).y) for t in (0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0)]
+            lv = max([z_["level"] for z_ in zs if z_] or [9.0])
             clear = A.beam_soffit(bm[1]) - lv - C["board"]
             under.append((bname, clear, clear - nb.get("od", 0.0)))
             hit = [b_ for b_ in hit if b_ != bname]

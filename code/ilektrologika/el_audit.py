@@ -127,6 +127,7 @@ def bind(model):
         horiz = (br[2] - br[0]) > (br[3] - br[1])
         band = (u["span"][0], br[1] - 0.06, u["span"][1], br[3] + 0.06) if horiz else (br[0] - 0.06, u["span"][0], br[2] + 0.06, u["span"][1])
         unders.append(dict(id=u["id"], beam=nm, br=br, soff=soff, horiz=horiz, band=band, kind=u["kind"],
+probe=u.get("probe"), chan=u.get("chan"),
                            n=sum(l[2] for l in u["lines"]), dmax=max(l[1] for l in u["lines"]) / 1000.0, width=sum(l[1] / 1000.0 * l[2] for l in u["lines"])))
     G["unders"] = unders
     G["units"] = [(u["id"], tuple(u["rect"])) for u in A.UNITS]
@@ -728,10 +729,14 @@ def run():
             probes = [((bb[0] + bb[2]) / 2, bb[1] + 0.01), ((bb[0] + bb[2]) / 2, bb[3] - 0.01)]
         else:
             probes = [(bb[0] + 0.01, (bb[1] + bb[3]) / 2), (bb[2] - 0.01, (bb[1] + bb[3]) / 2)]
+        if u.get("probe"):          # R28: φουσκωμένο ντύσιμο δοκού – η στάθμη μετριέται στο κανάλι
+            probes = list(u["probe"])
         zs = [zz[1] for (cx, cy) in probes for zz in G["zones"] if _in(zz[3], cx, cy)]
         lvz = max(zs) if zs else 2.43
         clear = u["soff"] - (lvz + BOARD)
         span = (u["band"][2] - u["band"][0]) if u["horiz"] else (u["band"][3] - u["band"][1])
+        if u.get("chan"):           # R28: διαδρομή ΚΑΤΑ ΜΗΚΟΣ της δοκού – πλάτος μίας στρώσης = το πλάτος του καναλιού
+            span = u["chan"]
         bad = []
         if not thr:
             bad.append("καμία διαδρομή δεν περνά από εδώ")
@@ -813,7 +818,7 @@ def run():
                             break
         badp = ["%s %s (%s m)" % (k.lower(), i, f(v, 2)) for (k, i), v in sorted(along.items()) if v > 0.30]
         res.append(("ΕΜΠΟΔΙΑ", "ΨΥΚΤΙΚΑ", "ΛΑΘΟΣ" if badp else "OK", ("δέσμη καλωδίων παράλληλα πάνω στα ψυκτικά της ΚΜ1 (< 10 cm): " + " · ".join(badp)) if badp else
-                    "καμία δέσμη καλωδίων δεν τρέχει πάνω στα ψυκτικά του κλιματιστικού σαλονιού (λωρίδα → κάτω από τη Δ3.1 στο x %s (ΚΔ3) → κενό χωλ / λουτρού → ντουλάπα Υπν.2)· τα διασχίζουν κάθετα μόνο: %s"
+                    "καμία δέσμη καλωδίων δεν τρέχει πάνω στα ψυκτικά του κλιματιστικού σαλονιού (λωρίδα → Υπν.2: κάτω από τη Δ3.1 στο x %s (ΚΔ3) → κενό οροφής Υπν.2 → ντουλάπα Υπν.2)· τα διασχίζουν κάθετα μόνο: %s"
                     % (f(A.KM1_X_CROSS), ", ".join(sorted(cross)) or "—")))
     clash = []
     for uid, r in G["units"]:
