@@ -730,6 +730,16 @@ def sheet_levels(c, no="ΑΝ-01"):
     plan_bare(v)
     roof_hatch(v)
     beam_outlines(v, c)
+    # R39: φύλλο γυψοσανίδας κάτω από τη δοκό πάνω από κάθε κούφωμα αλουμινίου (πρέκι)
+    _bu = tomes.beam_under(A) if (getattr(A, "BEAMS", None) and not all(z.get("exposed") for z in A.ZONES)) else []
+    for q in _bu:
+        x0, y0, x1, y1 = q["rect"]
+        v.rect(x0, y0, x1, y1, fill=(0.86, 0.89, 0.97), stroke=tomes.OVER_C, lw=0.5)
+        lab = "φύλλο κάτω από τη δοκό %s" % tomes.fmt(q["soffit"])
+        if (x1 - x0) >= (y1 - y0) and (x1 - x0) > 1.2:
+            v.text((x0 + x1) / 2, (y0 + y1) / 2, lab, size=3.6, color=tomes.OVER_C, font="Inter-SemiBold")
+        elif (y1 - y0) > 1.2:
+            v.text((x0 + x1) / 2, (y0 + y1) / 2, lab, size=3.6, color=tomes.OVER_C, font="Inter-SemiBold", rot=90)
     slope_lines(v, labels=True)
     # ντουλάπες έως την οροφή ΧΩΡΙΣ ψευδοροφή από πάνω (λευκές περιοχές μέσα στα δωμάτια)
     for name, r in A.TALL:
@@ -871,6 +881,10 @@ def sheet_levels(c, no="ΑΝ-01"):
             c_.setLineWidth(0.35); c_.line(x - 4, y - 4, x + 4, y + 4); c_.line(x - 4, y + 4, x + 4, y - 4); c_.setLineWidth(0.5)
         _kd = any(h.get("kind") == "jb" for h in A.HATCHES)
         items.append((_ht, "ΘΥΡΙΔΑ επίσκεψης αφανής, βαφόμενη: ΘΕ στο μηχάνημα κλιματισμού" + (" · ΘΚ κάτω από κουτί διακλάδωσης καλωδίων" if _kd else "")))
+    if getattr(A, "BEAMS", None) and not all(z.get("exposed") for z in A.ZONES):
+        def _un(c_, x, y):
+            c_.setFillColorRGB(0.86, 0.89, 0.97); c_.setStrokeColorRGB(*tomes.OVER_C); c_.setLineWidth(0.5); c_.rect(x - 7, y - 3, 14, 6, stroke=1, fill=1)
+        items.append((_un, "φύλλο γυψοσανίδας ΚΑΤΩ από τη δοκό πάνω από κούφωμα αλουμινίου (πρέκι – από την κάσα ως την εσωτερική παρειά) + φύλλο στην εσωτερική παρειά της δοκού ως την οροφή"))
     if getattr(A, "BEAMS", None):
         def _bm(c_, x, y):
             c_.setStrokeColorRGB(*BEAM); c_.setLineWidth(0.55); c_.setDash([5, 2]); c_.rect(x - 7, y - 3, 14, 6, stroke=1, fill=0); c_.setDash([]); c_.setLineWidth(0.5)

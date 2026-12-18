@@ -63,6 +63,8 @@ for M_ in MODELS:
             seq.append(("xar", M_, ph))
     for A_, specs in wall_sections(M_):
         seq.append(("sec", M_, A_, specs))
+    if M_ is B:
+        seq.append(("lou", M_))          # R48: όψεις / τομές των τοίχων των λουτρών καθ' ύψος (τυπικός όροφος + Δ΄)
 n_plan = len(seq)
 TOTAL = n_plan + 3 - 1 + n_pages(MODELS)   # + είδη + προμέτρηση + φύλλα ανά τοίχο
 NO = lambda k: "Τ-%02d" % k
@@ -72,6 +74,8 @@ for k, item in enumerate(seq, 1):
         plan_no[id(item[1])] = NO(k)
     elif item[0] == "sec":
         sec_no.setdefault(id(item[1]), []).append(NO(k))
+    elif item[0] == "lou":
+        LOU_NO = NO(k)
 for k, item in enumerate(seq, 1):
     if item[0] == "plan":
         M_ = item[1]
@@ -83,8 +87,13 @@ for k, item in enumerate(seq, 1):
         has_flush = bool(A_ and tomes.flush_faces(A_))
         sheet_t01.PRE_LABELS = (lambda v, A_=A_: tomes.mark_flush(v, A_)) if has_flush else None
         sheet_t01.KEY_EXTRA = [(tomes.flush_key, "Παρειά περασιά με δοκό: το εξωτερικό φύλλο περνά μπροστά από τη δοκό")] if has_flush else []
-        sheet_t01.REFS = {"types": NO(n_plan + 1), "qty": NO(n_plan + 2), "walls": NO(n_plan + 3), "sections": " · ".join(sec_no.get(id(M_), []))}
+        sheet_t01.REFS = {"types": NO(n_plan + 1), "qty": NO(n_plan + 2), "walls": NO(n_plan + 3), "sections": " · ".join(sec_no.get(id(M_), []) + ([LOU_NO + " (τοίχοι λουτρών)"] if M_ in (B, F) else []))}
         sheet_t01.sheet_t01(c, NO(k), total=TOTAL); c.showPage()
+    elif item[0] == "lou":
+        import sheet_loutra
+        sheet_loutra.sheet_loutra(c, NO(k), "Β1 %s · Δ΄ %s" % (B.REV, F.REV), B.DATE, total=TOTAL, plans="%s · %s" % (plan_no[id(B)], plan_no[id(F)]),
+                                  base="Μοντέλο λουτρών %s (code/loutra) · τοιχοποιίες Β1 %s / Δ΄ %s" % (sheet_loutra.LT.REV, B.REV, F.REV))
+        c.showPage()
     elif item[0] == "xar":
         use(item[1]); sheet_xaraxi(c, item[1], item[2], NO(k), total=TOTAL, plan_ref=plan_no[id(item[1])]); c.showPage()
     else:

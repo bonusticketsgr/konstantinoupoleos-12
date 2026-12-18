@@ -103,6 +103,15 @@ def verdict(d, e=None):
         L = e["LA"] if d["frm"] == "A" else e["LB"]
         ok = not over and L is not None and L <= ZS - 0.03
         return ok, "ΑΠΟ ΤΟ ΤΑΒΑΝΙ, ΙΣΙΑ", (ZS - L - 0.0125) if L else None
+    if m == "front":                               # R30: επένδυση κάτω από δοκάρι που το φύλλο της περνά ΜΠΡΟΣΤΑ από το δοκάρι – κατέβασμα στο διάκενο φύλλο – παρειά δοκού
+        L = e["LA"] if d["frm"] == "A" else e["LB"]
+        if not over or L is None:
+            return False, "δεν είναι κάτω από δοκάρι / δεν υπάρχει οροφή", None
+        wb_ = [W.bbox(w["pts"]) for w in W.WALLS if w["id"] == d["walls"][0]][0]
+        horiz_ = d["pt"][2] in ("N", "S")
+        w0_, w1_ = (wb_[1], wb_[3]) if horiz_ else (wb_[0], wb_[2])
+        gap = (over[0][2] - (w0_ + 0.0125)) if d["frm"] == "A" else ((w1_ - 0.0125) - over[0][3])
+        return gap >= 0.030 - 1e-6, "ΑΠΟ ΤΟ ΤΑΒΑΝΙ, στο διάκενο %s cm ανάμεσα στο φύλλο και το δοκάρι" % G.fmt(gap * 100, 2), gap
     if m == "side":
         L = e["LA"] if d["frm"] == "A" else e["LB"]
         if not over or L is None:

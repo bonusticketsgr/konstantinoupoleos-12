@@ -593,6 +593,36 @@ def draw_section(c, A, spec, X0, Y0, k, mode="ceil"):
             sv.rect(ua, 0.0, ub, zt, fill=OVER_C)
             sv.line((ua + ub) / 2, 0.0, (ua + ub) / 2, zt, color=OVER_C, lw=0.5)
             cut.over.append(dict(u=face, d=d, wall=w["id"], beam=bm["name"], z0=bm["soffit"], z1=zt))
+    # ---------------- R39 (Γιάννης 18/12: «και στο 55άρι δοκάρι πρέπει να περνάει από κάτω μια γυψοσανίδα»): πάνω από κάθε κούφωμα αλουμινίου
+    # κάτω από δοκό, φύλλο κολλητά στην κάτω παρειά της δοκού (από την κάσα ως την εσωτερική παρειά) + φύλλο στην εσωτερική παρειά της ως την οροφή
+    cut.under = []
+    for o in cut.opens:
+        if not o.get("win") or o.get("in_conc"):
+            continue
+        a, b = o["u"]; m = (a + b) / 2
+        bm = next((q for q in cut.beams if q["u"][0] - 0.02 <= m <= q["u"][1] + 0.02), None)
+        if not bm:
+            continue
+        st = bm["soffit"]
+        if o.get("head") is not None and o["head"] < st - 0.03:
+            continue
+        if b - a > 0.45:                                        # η τομή τρέχει κατά μήκος του κουφώματος
+            sv.rect(a, st - TH, b, st, fill=OVER_C)
+            cut.under.append(dict(u=m, z=st, beam=bm["name"], along=True))
+            continue
+        for d in (-1, 1):
+            face = bm["u"][0] if d < 0 else bm["u"][1]
+            near = [cl for cl in ceils if 0 <= ((face - cl["u"][1]) if d < 0 else (cl["u"][0] - face)) <= 0.45]
+            if not near:
+                continue                                        # εξωτερική πλευρά
+            sv.rect(min(m, face), st - TH, max(m, face), st, fill=OVER_C)
+            nb = min(near, key=lambda cl: (face - cl["u"][1]) if d < 0 else (cl["u"][0] - face))
+            gap = (face - nb["u"][1]) if d < 0 else (nb["u"][0] - face)
+            zt = nb["level"] if gap < 0.02 else cut.slab_bot(face + d * 0.03)
+            if zt > st + 0.02:
+                ua, ub = (face - TH, face) if d < 0 else (face, face + TH)
+                sv.rect(ua, st - TH, ub, zt, fill=OVER_C)
+            cut.under.append(dict(u=face, z=st, beam=bm["name"], d=d, z1=zt))
     # ---------------- μονάδες κλιματισμού (μόνο στις ανόψεις – SHOW_UNITS)
     if not wall_mode and SHOW_UNITS:
         for un in cut.units:
@@ -955,6 +985,8 @@ def _legend(c, x, y, mode, A, w=150):
             "κωδικός τοίχου · ύψος τοίχου από την πλάκα του δαπέδου ως την κάτω παρειά πλάκας / δοκού")
     if getattr(A, "BEAMS", None) and (mode != "ceil" or not all(z.get("exposed") for z in A.ZONES)):
         row(sw(OVER_C, OVER_C), "φύλλο γυψοσανίδας του τοίχου που περνά ΜΠΡΟΣΤΑ από τη δοκό, ως την πλάκα (τοίχος / επένδυση περασιά με δοκό)")
+    if mode == "ceil" and getattr(A, "BEAMS", None) and not all(z.get("exposed") for z in A.ZONES):
+        row(sw(OVER_C, OVER_C), "φύλλο ΚΑΤΩ από τη δοκό στο πρέκι αλουμινίου + στην παρειά της")
     if getattr(A, "COVES", []):
         row(lambda X, Y: (c.setFillColorRGB(*LED_C), c.circle(X, Y, 2.2, stroke=0, fill=1)),
             "σκοτία στο κούτελο της χαμηλής οροφής: κρυφή ταινία LED στον πάτο της, στόμιο κλιματισμού στο βάθος της" + (" – βλ. λεπτομέρεια" if mode == "ceil" else " (βλ. τεύχος ανόψεων)"))
@@ -1353,3 +1385,19 @@ def key_plan_fn(A, sheet_t01, all_specs=None):
         mark_sections(v, specs, size=5.6, tail=0.45)
         return y - h - 6
     return f
+
+
+def beam_under(A):
+    """R39: κάτοψη – τα κομμάτια κάτω παρειάς δοκού πάνω από κούφωμα αλουμινίου (εκεί περνά φύλλο γυψοσανίδας κολλητά κάτω από τη δοκό).
+    Επιστρέφει [dict(beam, sec, soffit, rect)]."""
+    out = []
+    for poly in A.W.WINS:
+        xs = [p[0] for p in poly]; ys = [p[1] for p in poly]
+        wx0, wy0, wx1, wy1 = min(xs), min(ys), max(xs), max(ys)
+        for (bn, sec, x0, y0, x1, y1) in A.BEAMS:
+            ax0, ay0, ax1, ay1 = max(wx0, x0), max(wy0, y0), min(wx1, x1), min(wy1, y1)
+            if ax1 - ax0 > 0.02 and ay1 - ay0 > 0.02:
+                horiz = (wx1 - wx0) > (wy1 - wy0)
+                r = (ax0, y0, ax1, y1) if horiz else (x0, ay0, x1, ay1)        # όλο το πλάτος της δοκού, στο μήκος του κουφώματος
+                out.append(dict(beam=bn, sec=sec, soffit=A.beam_soffit(sec), rect=r))
+    return out
