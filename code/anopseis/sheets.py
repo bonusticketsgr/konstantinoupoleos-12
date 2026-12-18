@@ -694,6 +694,9 @@ def beam_labels(v, size=4.6):
     return missed
 
 
+HATCH_C = (0.70, 0.10, 0.45)
+
+
 def sheet_levels(c, no="ΑΝ-01"):
     v = view(c)
     clip_on(c)
@@ -799,6 +802,18 @@ def sheet_levels(c, no="ΑΝ-01"):
     skip = ("ΚΑΝΑΛΑΤ", "ΚΜ1", "νησίδας", "ψευδοδοκός", "περασιά")
     texts(v, [t for t in getattr(A, "TEXTS_LEVELS", getattr(A, "TEXTS_AN01", [])) if not any(k in t[2] for k in skip)])
     dims(v, getattr(A, "DIMS_LEVELS", getattr(A, "DIMS_AN01", [])))
+    for h in getattr(A, "HATCHES", []):           # R38 (ιδιοκτήτης 18/12: «στις ανόψεις δείξε και θυρίδες»)
+        x0, y0, x1, y1 = h["rect"]
+        v.rect(x0, y0, x1, y1, fill=(1, 1, 1), stroke=HATCH_C, lw=0.9)
+        v.line(x0, y0, x1, y1, color=HATCH_C, lw=0.35); v.line(x0, y1, x1, y0, color=HATCH_C, lw=0.35)
+        lab = "%s %s" % (h["id"], h["size"])
+        for lx, ly in (((x0 + x1) / 2, y1 + 0.11), ((x0 + x1) / 2, y0 - 0.11), (x1 + 0.08 + v.text_w(lab, 4.4, "Inter-SemiBold") / 2, (y0 + y1) / 2),
+                       (x0 - 0.08 - v.text_w(lab, 4.4, "Inter-SemiBold") / 2, (y0 + y1) / 2)):
+            if v.free(v.text_rect(lx, ly, lab, 4.4, "Inter-SemiBold"), 0.01):
+                v.text(lx, ly, lab, size=4.4, font="Inter-SemiBold", color=HATCH_C, bg=True)
+                break
+        else:
+            v.text((x0 + x1) / 2, y1 + 0.11, lab, size=4.4, font="Inter-SemiBold", color=HATCH_C, bg=True)
     tomes.mark_sections(v, an_sections(), only_ends=True)
     _miss = beam_labels(v)
     if _miss:
@@ -850,6 +865,12 @@ def sheet_levels(c, no="ΑΝ-01"):
         _cv = A.COVES[0]
         items.append((_cove_legend, "ΣΚΟΤΙΑ στο κούτελο της χαμηλής οροφής: το κούτελο σταματά %d cm κάτω από την ψηλή οροφή, η ψηλή οροφή μπαίνει %d cm πίσω του – "
                       "κρυφό LED + στόμιο κλιματισμού μέσα (βλ. λεπτομέρεια στις τομές)" % (round(_cv["h"] * 100), round(_cv["d"] * 100))))
+    if getattr(A, "HATCHES", []):
+        def _ht(c_, x, y):
+            c_.setFillColorRGB(1, 1, 1); c_.setStrokeColorRGB(*HATCH_C); c_.setLineWidth(0.9); c_.rect(x - 4, y - 4, 8, 8, stroke=1, fill=1)
+            c_.setLineWidth(0.35); c_.line(x - 4, y - 4, x + 4, y + 4); c_.line(x - 4, y + 4, x + 4, y - 4); c_.setLineWidth(0.5)
+        _kd = any(h.get("kind") == "jb" for h in A.HATCHES)
+        items.append((_ht, "ΘΥΡΙΔΑ επίσκεψης αφανής, βαφόμενη: ΘΕ στο μηχάνημα κλιματισμού" + (" · ΘΚ κάτω από κουτί διακλάδωσης καλωδίων" if _kd else "")))
     if getattr(A, "BEAMS", None):
         def _bm(c_, x, y):
             c_.setStrokeColorRGB(*BEAM); c_.setLineWidth(0.55); c_.setDash([5, 2]); c_.rect(x - 7, y - 3, 14, 6, stroke=1, fill=0); c_.setDash([]); c_.setLineWidth(0.5)

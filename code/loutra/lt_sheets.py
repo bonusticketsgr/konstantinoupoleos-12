@@ -250,6 +250,7 @@ def draw_elev(c, E, ox, oy, s=S25):
             v.hatch([(it[1], 0.63), (it[2], 0.63), (it[2], 0.75), (it[1], 0.75)], step_pt=3.0, color=JOINT, lw=0.3)
             v.text((it[1] + it[2]) / 2, 0.80, it[3] + " +0,75", size=4.6, font="Inter-SemiBold", bg=MOS)
     # ---- σκοτία πάνω από το πλακάκι ως την ψευδοροφή (+2,40 … +2,50) · κρυφό LED όπου cove
+    TOP = E.get("zc", 2.48)
     v.rect(0, H, W, TOP, fill=BAND)
     cv = E.get("cove")
     if cv:
@@ -257,7 +258,7 @@ def draw_elev(c, E, ox, oy, s=S25):
         v.rect(a, H, b, TOP, fill=LED_F)
         v.line(a + 0.02, H + 0.03, b - 0.02, H + 0.03, color=LED, lw=1.6)
         v.text(a + 0.04, (H + TOP) / 2 + 0.012, "κρυφό LED", size=4.4, font="Inter-SemiBold", color=LED, anchor="l")
-    lab_c = "σκοτία ως την ψευδοροφή +2,40 … +2,50" if W > 1.6 else "ψευδοροφή +2,40…+2,50"
+    _zc = E.get("zc", 2.48); lab_c = ("σκοτία %d cm ως την ψευδοροφή +%s" if W > 1.6 else "ψευδοροφή +%s") % ((round((_zc - 2.40) * 100), ("%.2f" % _zc).replace(".", ",")) if W > 1.6 else (("%.2f" % _zc).replace(".", ","),))
     if cv and cv is not True and cv[1] >= W - 0.01:
         v.text(0.03, (H + TOP) / 2, lab_c, size=4.3, color=GREY, anchor="l")
     else:
@@ -516,7 +517,7 @@ def legend(c, x, y, R):
         (lambda: ln(RED, 0.9), "καθαρή απόσταση μπροστά στη λεκάνη"),
     ]
     if R.get("pre") or R.get("patches"):
-        rows.append((lambda: sw(PRE_F, PRE, lw=0.7), "ΠΡΟΤΑΣΗ: αλλαγή τοιχοποιίας"))
+        rows.append((lambda: sw(PRE_F, PRE, lw=0.7), "τοίχος 10 cm πίσω από τον νιπτήρα (Τ2N-03)"))
     for f, s in rows:
         f()
         c.setFillColorRGB(*DARK); c.setFont("Inter", 6.4); c.drawString(x + 27, st["y"], s)

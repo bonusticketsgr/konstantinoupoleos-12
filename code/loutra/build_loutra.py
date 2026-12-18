@@ -14,7 +14,9 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT_DIR = os.path.join(ROOT, "ΚΩΝΣΤΑΝΤΙΝΟΥΠΟΛΕΩΣ_12_ΑΡΓΥΡΟΥΠΟΛΗ", "ΛΟΥΤΡΑ")
 NOTES_DIR = os.path.join(ROOT, "λουτρά")
 OUT = os.path.join(OUT_DIR, "ΛΟΥΤΡΑ_ΤΥΠΙΚΟΥ_ΟΡΟΦΟΥ_ΟΨΕΙΣ_ΠΛΑΚΑΚΙΑ_%s.pdf" % T.REV)
-BASE = "Τοιχοποιίες Β1 R26 / Δ΄ R05 · ανόψεις R16 · αποχετεύσεις R22"
+sys.path.insert(0, os.path.join(HERE, "..", "anopseis"))
+import f4_model as _F4, b1_anopsi as _AB
+BASE = "Τοιχοποιίες Β1 %s / Δ΄ %s · ανόψεις Β1 %s · αποχετεύσεις R33" % (M.REV, _F4.REV, _AB.REV)
 
 # θέσεις στο φύλλο: κάτοψη (ox, oy = πάνω αριστερά) · όψεις (ox, oy = αριστερό άκρο στη στάθμη δαπέδου) · υπόμνημα
 LAYOUT = {
@@ -24,13 +26,14 @@ LAYOUT = {
                legend=(1000, 800), key=(1000, 600), north=(546, 790)),
 }
 KEY = [("Πλακάκι", "60 × 120 όρθιο"), ("Αρμός", "2 mm · βήμα 0,60 / 1,20"),
-       ("Ύψος", "2 ολόκληρα ως το +2,40"), ("Οροφή", "+2,40 έως +2,50"),
+       ("Ύψος", "2 ολόκληρα ως το +2,40"), ("Οροφή", "λουτρό +2,48 · γονέων +2,43"),
        ("Δάπεδο", "αρμοί = αρμοί τοίχων"), ("Γωνίες", "φάλτσο 45°"), ("Πάγκος", "κτιστός +0,75")]
 
 
 def sheet(c, R):
     L = LAYOUT[R["id"]]
     S.draw_plan(c, R, M, *L["plan"])
+    for e in R["elevs"]: e["zc"] = R["zc"]
     by = {e["id"]: e for e in R["elevs"]}
     for k, (ox, oy) in L["elev"].items():
         S.draw_elev(c, by[k], ox, oy)
@@ -39,7 +42,7 @@ def sheet(c, R):
     north_arrow(c, *L["north"], r=9)
     frame_and_title(c, R["sheet"], "%s – ΟΨΕΙΣ · ΕΣΟΧΕΣ · ΠΛΑΚΑΚΙΑ" % R["name"],
                     "Α΄ · Β΄ · Γ΄ · Δ΄ όροφος · " + R["sub_short"],
-                    "πλακάκι 60 × 120 ως +2,40 · σκοτία ως την οροφή · ΠΡΟΤΑΣΗ προς έγκριση",
+                    "πλακάκι 60 × 120 ως +2,40 · σκοτία ως την οροφή",
                     BASE, "ΚΛΙΜΑΚΑ 1:25 · A3", T.REV, T.DATE)
     c.showPage()
 
@@ -62,7 +65,7 @@ def sheet_3d(c, R, code, sheet_no):
         c.setFillColorRGB(*DARK); c.setFont("Inter-Bold", 8.2); c.drawString(x, ytop + 5, t1)
         c.setFillColorRGB(*GREY); c.setFont("Inter", 6.4); c.drawString(x + 8 + c.stringWidth(t1, "Inter-Bold", 8.2), ytop + 5, t2)
     frame_and_title(c, sheet_no, "%s – 3D" % R["name"], "Α΄ · Β΄ · Γ΄ · Δ΄ όροφος · από το ίδιο μοντέλο με τις όψεις",
-                    "χρώματα ενδεικτικά, όχι επιλογή πλακιδίου · ΠΡΟΤΑΣΗ προς έγκριση", BASE, "ΧΩΡΙΣ ΚΛΙΜΑΚΑ · A3", T.REV, T.DATE)
+                    "χρώματα ενδεικτικά, όχι επιλογή πλακιδίου", BASE, "ΧΩΡΙΣ ΚΛΙΜΑΚΑ · A3", T.REV, T.DATE)
     c.showPage()
 
 
