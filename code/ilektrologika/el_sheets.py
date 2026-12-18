@@ -911,6 +911,10 @@ def _routes(v, tags=True, zoom=False):
     for (x, y), up in sorted(drops.items()):
         D.drop(v, x, y, col=FLOORC if up else PL.WALLC, r=0.042 if not z else 0.05, up=up)
     PL.panel(v, lab_off=(0.42, -0.50)) if z else PL.panel(v)
+    if not z:                                              # R29: ίχνη των τομών ΗΛ-16 / ΗΛ-17 στη γενική κάτοψη
+        import el_tomes as ET
+        ET.bind(M); ET.T.mark_sections(v, ET.specs(), size=6.0, only_ends=True)
+    _jboxes(v, z)                                          # R29: κουτιά διακλάδωσης + θυρίδες επίσκεψης (από τις ανόψεις)
     _holes(v)                                              # R26: κανένα χιτώνιο (M.HOLES = [])
     _unders(v, rects=False)
     if z:                                                  # μεγεθύνσεις: κάθε σημείο με το σύμβολο και το όνομά του
@@ -954,7 +958,29 @@ def _routes(v, tags=True, zoom=False):
                 X, Y = v.p(x, y); P.pill(X, Y, d["id"], None, TAGC, "c", 6.0 if not z else 7.6)
 
 
-LEGK = ["e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_psu", "e_num"]       # R27: ξανά e_psu (LED6) · R26: χωρίς
+JBC = (0.70, 0.10, 0.45)
+JB_LAB = {"ΚΔΛ1": (0.0, -0.30), "ΚΔΛ2": (0.0, 0.17), "ΚΔΛ3": (0.42, 0.0), "ΚΔΛ4": (-0.40, -0.16)}
+
+
+def _jboxes(v, zoom=False):
+    """R29 (Γιάννης 18/12: «οι διακλαδώσεις στο ταβάνι, κατά προτίμηση στο χωλ, και να υπάρχουν θυρίδες»): θυρίδα (διακεκομμένο τετράγωνο) + κουτί διακλάδωσης (γεμάτο τετράγωνο)."""
+    t = getattr(v, "t", 1.0); seen = set()
+    for b in M.JBOXES:
+        r = b["rect"]
+        if b["hatch"] not in seen and D.vis(v, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2):
+            seen.add(b["hatch"])
+            C().saveState(); C().setDash([2.2, 1.4]); v.rect(*r, stroke=JBC, lw=0.9); C().restoreState()
+            D.halo_text(v, (r[0] + r[2]) / 2, r[1] - 0.09, "%s %s" % (b["hatch"], b["size"]), size=3.9 * t, color=JBC) if zoom else None
+        x, y = b["at"]
+        if not D.vis(v, x, y):
+            continue
+        k = 0.055 * getattr(v, "sym", 1.0)
+        v.rect(x - k, y - k, x + k, y + k, fill=JBC, stroke=(1, 1, 1), lw=0.7)
+        dx, dy = JB_LAB.get(b["id"], (0.0, -0.18))
+        D.halo_text(v, x + dx, y + dy, b["id"], size=(4.2 if zoom else 3.8) * t, color=JBC)
+
+
+LEGK = ["e_jb", "e_feed", "e_trunk", "e_thin", "e_weakr", "e_wallrun", "e_floor", "e_ext", "e_drop", "e_hole", "e_beam", "e_psu", "e_num"]       # R27: ξανά e_psu (LED6) · R26: χωρίς
 
 
 def _legk():
@@ -965,6 +991,8 @@ def _legk():
 def _leg_routes():
     """Το ΙΔΙΟ υπόμνημα σε όλα τα φύλλα περασμάτων (ΗΛ-06 … ΗΛ-10)."""
     L = P.LEG; r = lambda v, col, lw, dash=None: D.route(v, [(0.03, 0), (0.40, 0)], col=col, lw=lw, dash=dash, halo=False)
+    L["e_jb"] = ("ΚΔΛ κουτί διακλάδωσης στο κενό της ψευδοροφής · διακεκομμένο: ΘΥΡΙΔΑ επίσκεψης (ΘΚ χωλ / κουζίνα · ΘΕ καναλάτη)",
+                 lambda v: (v.rect(0.06, -0.05, 0.16, 0.05, fill=JBC, stroke=(1, 1, 1), lw=0.6), C().saveState(), C().setDash([2.2, 1.4]), v.rect(0.24, -0.07, 0.38, 0.07, stroke=JBC, lw=0.9), C().restoreState()))
     L["e_feed"] = ("Κεντρική παροχή 5×16 mm² από το shaft – στο κενό της ψευδοροφής", lambda v: r(v, FEED, 2.6))
     L["e_trunk"] = ("Κορμός κυκλωμάτων – στο κενό της ψευδοροφής", lambda v: r(v, PWR, 1.9))
     L["e_thin"] = ("Τροφοδοσία ενός τοίχου από τον κορμό – στο κενό της ψευδοροφής", lambda v: r(v, PWR, 0.95))
@@ -1007,6 +1035,9 @@ def _pass_tables(y, ds, hs, fr):
     if hs:
         rows = [[h["id"], h["beam"], "%s → %s: %s" % (h["frm"], _hole_to(h), _hole_use(h))] for h in hs]
         y = D.table(P.PX - 4, y - 5, [18, 22, w - 40], rows, head=["", "ΔΟΚΟΣ", "ΚΑΤΩ ΑΠΟ ΤΟ ΔΟΚΑΡΙ (καθαρό 3,75 cm) – ΑΠΟ → ΠΡΟΣ: ΤΙ ΠΕΡΝΑ"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=HOLEC)
+    if getattr(M, "JBOXES", None) and hs:      # R29: κουτιά διακλάδωσης (μόνο στη γενική κάτοψη)
+        rows = [[b["id"], b["hatch"], b["use"]] for b in sorted(M.JBOXES, key=lambda q: q["id"])]
+        y = D.table(P.PX - 4, y - 5, [22, 18, w - 40], rows, head=["", "ΘΥΡ.", "ΚΟΥΤΙ ΔΙΑΚΛΑΔΩΣΗΣ ΣΤΟ ΤΑΒΑΝΙ – ΤΙ ΜΟΙΡΑΖΕΙ"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=JBC)
     if fr:
         rows = [[f["id"], "%d σπιράλ: " % len(_tubes(f)) + " · ".join("Ø%d %s" % (d_, t_) for t_, d_ in _tubes(f))] for f in fr]
         y = D.table(P.PX - 4, y - 5, [22, w - 22], rows, head=["", "ΣΤΟ ΠΑΤΩΜΑ – πάνω στην πλάκα, πριν από το γέμισμα"], size=5.0, lead=6.0, pad=1.7, bold_first=True, zebra=True, head_fill=FLOORC)

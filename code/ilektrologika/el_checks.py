@@ -806,8 +806,59 @@ def lighting_table():
     return rows
 
 
+def fz(v, n=2):
+    return ("%.*f" % (n, v)).replace(".", ",")
+
+
+def _seg_d(p, a, b):
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2
+    t = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / L2))
+    return math.hypot(p[0] - ax - t * (bx - ax), p[1] - ay - t * (by - ay))
+
+
+JB_OF = {"ΚΜ": "ΚΔΛ1", "ΚΥ1": "ΚΔΛ1", "ΚΒ": "ΚΔΛ1", "ΚΚ": "ΚΔΛ3", "ΚΝ2": "ΚΔΛ4"}
+
+
+def jbox_of(pt):
+    """Σε ποιο κουτί διακλάδωσης μοιράζεται μια τροφοδοσία που ξεκινά από το σημείο pt ενός κορμού (None = κατευθείαν από τον πίνακα, δικό της σπιράλ)."""
+    if abs(pt[0] - M.XP) < 1e-6 and pt[2] <= M.PANEL_TOP_Z + 1e-6:      # ξεκινά από τον ίδιο τον πίνακα
+        return None
+    for t in M.TRUNKS3:
+        if t["id"] in ("ΠΑΡΟΧΗ", "ΑΣΘΕΝΗ", "ΣΥ", "ΨΥ", "ΛΓ"):
+            continue
+        if min(_seg_d(pt, a, b) for a, b in zip(t["pts"], t["pts"][1:])) <= 0.012:
+            if t["id"] == "ΚΝ":
+                return "ΚΔΛ2" if pt[1] < 4.80 else ("ΚΔΛ3" if pt[0] > 9.70 else "ΚΔΛ4")
+            return JB_OF.get(t["id"])
+    return None
+
+
+def jbox_rows():
+    """R29 (ιδιοκτήτης 18/12: «οι διακλαδώσεις στο ταβάνι, κατά προτίμηση στο χωλ, με θυρίδες»): κάθε κουτί πάνω στον κορμό του, μέσα στο κενό, κάτω από θυρίδα."""
+    rows = []
+    tr = {t["id"]: t for t in M.TRUNKS3}
+    for b in M.JBOXES:
+        pts = tr[b["trunk"]]["pts"]
+        d = min(_seg_d(b["at"], a, c) for a, c in zip(pts, pts[1:]))
+        r = b["rect"]; x, y = b["at"]
+        reach = math.hypot(max(r[0] - x, 0, x - r[2]), max(r[1] - y, 0, y - r[3]))
+        ok = d <= 0.012 and reach <= getattr(A, "JB_REACH", 0.25) + 1e-6
+        rows.append(("Διακλάδωση", b["id"], "OK" if ok else "ΛΑΘΟΣ", "κουτί στο (%s / %s) πάνω στον κορμό %s (απόκλιση %.0f mm) · θυρίδα %s %s (%s) · %s" % (
+            fz(x), fz(y), b["trunk"], d * 1000, b["hatch"], b["size"], "μέσα στη θυρίδα" if reach < 1e-6 else "%d cm από την ακμή της" % round(reach * 100), b["use"])))
+    use = {}
+    for f in M.FEEDS:
+        j = jbox_of(f["feed"][0])
+        use.setdefault(j or "πίνακας", []).append(f["id"])
+    rows.append(("Διακλάδωση", "ΚΑΛΥΨΗ", "OK", " · ".join("%s: τοίχοι %s" % (k, ", ".join(v)) for k, v in sorted(use.items()))))
+    in_room = [b["id"] for b in M.JBOXES if not any(k in b["hatch"] for k in ("ΘΚ", "ΘΕ"))]
+    rows.append(("Διακλάδωση", "ΘΥΡΙΔΕΣ", "OK" if not in_room else "ΛΑΘΟΣ", "%d κουτιά · %d θυρίδες (χωλ ΘΚ1 · κουζίνα ΘΚ2 · λωρίδα ΘΕ1 της καναλάτης) – καμία στο καθιστικό / στα υπνοδωμάτια" % (
+        len(M.JBOXES), len({b["hatch"] for b in M.JBOXES}))))
+    return rows
+
+
 def report():
-    R = run()
+    R = run() + jbox_rows()
     bad = [r for r in R if r[2] == "ΛΑΘΟΣ"]
     return R, bad
 

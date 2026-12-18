@@ -54,14 +54,16 @@ def main():
     import el_det as DT
     import el_drops as DR
     import el_elev as EV
-    SH.bind(M); DR.bind(M); EV.bind(M)                 # R23: το φύλλο του κούτελου (el_kout.py) ΑΚΥΡΟ – το κούτελο του Υπν.2 καταργήθηκε
+    import el_tomes as ET
+    SH.bind(M); DR.bind(M); EV.bind(M); ET.bind(M)                 # R23: το φύλλο του κούτελου (el_kout.py) ΑΚΥΡΟ – το κούτελο του Υπν.2 καταργήθηκε
     only = [a[2:] for a in sys.argv if a.startswith("--")]
     # R21: μόνο κατόψεις – οι τομές (ΗΛ-07 παλιό), το κατακόρυφο (ΗΛ-13), τα κατεβάσματα (ΗΛ-14), οι όψεις (ΗΛ-15) και το κούτελο (ΗΛ-16) τυπώνονται μόνο με SHOW_SECTIONS / SHOW_HVAC
     sec = M.SHOW_SECTIONS
     sheets = [(k, f) for k, f in (("01", SH.sheet_01), ("02", SH.sheet_02), ("03", SH.sheet_03), ("04", SH.sheet_04), ("05", SH.sheet_05),
                                   ("06", SH.sheet_06), ("07", SH.sheet_zoom_nw), ("08", SH.sheet_zoom_ne), ("09", SH.sheet_zoom_sw), ("10", SH.sheet_zoom_se),
-                                  ("11", SH.sheet_08), ("12", DT.sheet_10), ("13", DC.sheet_11), ("14", SH.sheet_11), ("15", SH.sheet_12),
-                                  ("16", SH.sheet_07 if sec else None), ("17", SH.sheet_13 if sec else None), ("18", DR.sheet if sec else None), ("19", EV.sheet if sec else None)) if f]
+                                  ("11", SH.sheet_08), ("12", DT.sheet_10), ("13", DC.sheet_11), ("14", SH.sheet_11), ("15", SH.sheet_12), ("16", ET.sheet_a), ("17", ET.sheet_b),      # R29: τομές περασμάτων (τοίχος / δοκός → χωλ)
+                                 
+                                  ("18", SH.sheet_07 if sec else None), ("19", SH.sheet_13 if sec else None), ("20", DR.sheet if sec else None), ("21", EV.sheet if sec else None)) if f]
     for no, fn in sheets:
         if only and no not in only:
             continue
