@@ -20,6 +20,11 @@ SZ = dict(col=(10.0, 7.6), beam=(8.0, 6.2), ez=(7.4, 6.0), dim=(7.8, 6.2), slab=
           other=(6.8, 5.6), cutmark=(8.4, 6.6), hole=(7.0, 6.0), fill=(7.6, 6.2))
 FILLC = dict(hatch=(0.97, 0.93, 0.80), seed=(0.95, 0.85, 0.66))      # γέμισμα (διαγραμμισμένο του μελετητή) · μπάζωμα («φελιζόλ» του μελετητή)
 HOLEC = (0.80, 0.0, 0.50)
+LIGHTC = (0.88, 0.42, 0.0)          # R09: αναμονές φωτιστικών οροφής εξωστών
+# παρειές σκυροδέματος αναφοράς ανά ζεύγος (m του κοινού συστήματος): (x παρειάς, y παρειάς)
+LIGHT_REF = {"b1": {"ΕΚ1": (3.40, 9.45), "ΕΚ3": (1.40, 9.45), "ΕΚ5": (1.40, 5.15), "ΕΚ7": (0.80, 0.50), "ΕΚ9": (9.70, 3.00)},
+             "gf": {"ΕΚ1": (9.00, 9.45), "ΕΚ3": (3.40, 9.45), "ΕΚ5": (1.40, 9.45), "ΕΚ7": (1.40, 5.15), "ΕΚ9": (9.70, 3.00)}}
+LIGHT_REF["f4"] = LIGHT_REF["b1"]
 SHAFTC = (0.0, 0.45, 0.40)          # άνοιγμα shaft Η/Μ
 
 
@@ -464,6 +469,34 @@ def prep_holes(G, T, cfg, log):
                              text="άνοιγμα %s × %s στη μέση Κ3 – ανελκυστήρα: %s cm από την Α παρ. Κ3 και %s cm από το τοιχείο Κ4 · κολλητά στη Β παρ. Δ2.1 · βάθος %s ως την εσωτ. παρειά του τοίχου Τ5-01"
                                   % (HR.cm(x1 - x0), HR.cm(y1 - y0), HR.cm(x0 - rk3), HR.cm(rk4 - x1), HR.cm(y1 - y0)), cut=bool(cut), onedge=bool(edge))
         log.append("SHAFT S1 %s × %s · %s" % (HR.cm(x1 - x0), HR.cm(y1 - y0), "ΚΟΒΕΙ ΥΠΟΣΤΥΛΩΜΑ  <-- ΛΑΘΟΣ" if cut else "γραμμή ξυλοτύπου μέσα από το άνοιγμα  <-- ΝΑ ΕΛΕΓΧΘΕΙ" if edge else "καθαρό"))
+    # ---- R09 (Γιάννης 18/12/2026: «τα φωτιστικά μπαλκονιών να μου τα δείξεις στους ξυλοτύπους ώστε να κρατήσω τώρα αναμονές»): ΑΝΑΜΟΝΕΣ ΦΩΤΙΣΤΙΚΩΝ ΟΡΟΦΗΣ
+    # ΕΞΩΣΤΩΝ του ορόφου ΚΑΤΩ από την πλάκα (κουτί φωτιστικού + σπιράλ μέσα στο σκυρόδεμα) – από τα μοντέλα των ανόψεων (EXT_LIGHTS), όχι αντίγραφο
+    cfg["_lights"] = []
+    if cfg.get("lights"):
+        import sys as _sys, importlib as _il
+        for _d in ("anopseis", "toixopoiies"):
+            _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _d)
+            if _p not in _sys.path: _sys.path.insert(0, _p)
+        AM = _il.import_module(cfg["lights"] + "_anopsi")
+        import b1_model as _B1
+        slabs = [Polygon(f) for f in _B1.FLOORS] if cfg["lights"] in ("gf", "b1") else None      # πλάκες εξωστών από πάνω (τυπικός όροφος)
+        L = list(AM.EXT_LIGHTS)
+        for a, b in zip(L[0::2], L[1::2]):
+            ref = LIGHT_REF[cfg["lights"]].get(a[0])
+            assert ref and abs(a[2] - b[2]) < 1e-6, "φώτα εξωστών: λείπει αναφορά για το ζεύγος %s" % a[0]
+            rx, ry = ref; y = a[2]; xa, xb = sorted((a[1], b[1])); near = xa if abs(xa - rx) < abs(xb - rx) else xb; xm = (xa + xb) / 2
+            pts = [Point(PX(a[1]), PY(y)), Point(PX(b[1]), PY(y))]
+            bad = []
+            if any(g.contains(q) for g in cols for q in pts): bad.append("ΜΕΣΑ ΣΕ ΥΠΟΣΤΥΛΩΜΑ")
+            dmin = min(q.distance(g) for q in pts for g in struct) / S
+            if dmin < 0.05: bad.append("πάνω σε γραμμή ξυλοτύπου (%.0f cm)" % (dmin * 100))
+            if slabs is not None and not all(any(g.buffer(0.02).contains(Point(q_[1], y)) for g in slabs) for q_ in (a, b)): bad.append("ΕΚΤΟΣ ΠΛΑΚΑΣ ΕΞΩΣΤΗ")
+            links = [(PX(rx), PY(y), PX(near), PY(y), dtxt(near - rx)), (PX(xm), PY(ry), PX(xm), PY(y), dtxt(y - ry))]      # η απόσταση του ζεύγους (45 cm) γράφεται στην ετικέτα
+            wits = [w_ for w_ in (face_wit(PX(rx), PY(y), True), face_wit(PY(ry), PX(xm), False)) if w_]
+            cfg["_lights"].append(dict(name="%s·%s" % (a[0], b[0]), gap=dtxt(xb - xa), pts=[(PX(a[1]), PY(y)), (PX(b[1]), PY(y))], links=links, wits=wits,
+                                       box=(PX(xa) - 0.06 * S, PY(y) - 0.06 * S, PX(xb) + 0.06 * S, PY(y) + 0.06 * S)))
+            log.append("LIGHT %s·%s (%.3f / %.3f · %.2f) · %s από x %.2f · %s από y %.2f · %s" % (a[0], b[0], a[1], b[1], y, dtxt(near - rx), rx, dtxt(y - ry), ry,
+                                                                                               " · ".join(bad) + "  <-- ΛΑΘΟΣ" if bad else "πάνω σε πλάκα"))
     return out
 
 
@@ -887,6 +920,9 @@ def draw(sh, D, bb_in, FC=None, sides=(), log=None, datum=None, inner=()):
         n, cx, cy, r, Q, E = best
         if E is not None: sh.oline(Q.x, Q.y, E.x, E.y, 0.55, color)
         otext_c(sh, cx, cy, tx_, HSZ, bold=True, vert=not horiz, color=color, mask=True); pl.rects.append((r[0] - 2, r[1] - 2, r[2] + 2, r[3] + 2))
+    if cfg.get("_lights"):                              # R09: οι τιμές των αναμονών φωτιστικών αποφεύγουν τα σημάδια τομών και τα ονόματα υποστυλωμάτων του μελετητή
+        for t in T:
+            if t["kind"] in ("cutmark", "col") and inbb(t): pl.pending[id(t)] = orig_rect(t)
     for h in D.get("holes", []):
         a = sh.P(h["box"][0], h["box"][1]); b = sh.P(h["box"][2], h["box"][3]); c = sh.P(h["x"], h["y"])
         for ax, ay, bx_, by_, tx_ in h["links"]:       # προέκταση της ακμής του κουτιού ως τη γραμμή διάστασης όταν αυτή περνά έξω από το κουτί
@@ -905,7 +941,16 @@ def draw(sh, D, bb_in, FC=None, sides=(), log=None, datum=None, inner=()):
         a = sh.P(SHF["box"][0], SHF["box"][1]); b = sh.P(SHF["box"][2], SHF["box"][3])
         sh.orect(a.x, a.y, b.x, b.y, 1.2, SHAFTC, fill=(1, 1, 1)); sh.oline(a.x, a.y, b.x, b.y, 0.35, SHAFTC); sh.oline(a.x, b.y, b.x, a.y, 0.35, SHAFTC)
         pl.rects.append((a.x - 1.5, a.y - 1.5, b.x + 1.5, b.y + 1.5))
+    for lt in cfg.get("_lights", []):                   # R09: αναμονές φωτιστικών οροφής εξωστών (κύκλος με σταυρό)
+        for (lx, ly) in lt["pts"]:
+            q = sh.P(lx, ly); r_ = 3.6
+            sh.ocircle(q.x, q.y, r_, 1.0, LIGHTC, (1, 1, 1)); sh.oline(q.x - r_ * 0.7, q.y - r_ * 0.7, q.x + r_ * 0.7, q.y + r_ * 0.7, 0.6, LIGHTC); sh.oline(q.x - r_ * 0.7, q.y + r_ * 0.7, q.x + r_ * 0.7, q.y - r_ * 0.7, 0.6, LIGHTC)
+            pl.rects.append((q.x - r_ - 1, q.y - r_ - 1, q.x + r_ + 1, q.y + r_ + 1))
     sh.flush()
+    for lt in cfg.get("_lights", []):
+        for wx0, wy0, wx1, wy1 in lt["wits"]:
+            sg = 1 if (wy1 > wy0 or wx1 > wx0) else -1; ex, ey = (0.0, sg * 4.0 / K) if abs(wx0 - wx1) < 0.01 else (sg * 4.0 / K, 0.0)
+            sh.sline(wx0, wy0, wx1 + ex, wy1 + ey, w=0.45, color=LIGHTC, dashes="[3.0 1.6] 0")
     for h in D.get("holes", []):                       # R05: ευθεία της παρειάς αναφοράς (διακεκομμένη) από τη γωνία της κολόνας ως τη γραμμή διάστασης, πάνω από τα κουτιά
         for wx0, wy0, wx1, wy1 in h.get("wits", []):
             sg = 1 if (wy1 > wy0 or wx1 > wx0) else -1; ex, ey = (0.0, sg * 4.0 / K) if abs(wx0 - wx1) < 0.01 else (sg * 4.0 / K, 0.0)
@@ -913,6 +958,8 @@ def draw(sh, D, bb_in, FC=None, sides=(), log=None, datum=None, inner=()):
     sh.flush()
     for h in D.get("holes", []):
         for ax, ay, bx_, by_, tx_ in h["links"]: hole_dim(ax, ay, bx_, by_, tx_)
+    for lt in cfg.get("_lights", []):
+        for ax, ay, bx_, by_, tx_ in lt["links"]: hole_dim(ax, ay, bx_, by_, tx_, color=LIGHTC)
     if SHF:                                            # αλυσίδα Κ3 | shaft | Κ4 βόρεια του ανοίγματος + βάθος στα δεξιά
         xs = SHF["xs"]; yc = SHF["ych"]
         for xq in xs: sh.sline(xq, SHF["yb"] if xq in (xs[0], xs[3]) else SHF["box"][1], xq, yc, w=0.3, color=SHAFTC, dashes="[1.2 1.0] 0")
@@ -936,6 +983,8 @@ def draw(sh, D, bb_in, FC=None, sides=(), log=None, datum=None, inner=()):
         otext_c(sh, x2, y2, s_, s2, bold=True, color=color, mask=True)
     for h in D.get("holes", []) + cfg.get("_hole_extra", []):
         early_label(h["name"] + (" " + h["what"].split(" –")[0] if h.get("what") else " – κενό, καμία οπή" if h.get("kind") == "gap" else ""), h["box"][2], (h["box"][1] + h["box"][3]) / 2, HOLEC, bx_=h["box"])
+    for n_, lt in enumerate(cfg.get("_lights", [])):
+        early_label(lt["name"] + ((" αναμονές φώτων εξώστη ανά %s (κουτί + σπιράλ στην πλάκα)" if n_ == 0 else " φώτα ανά %s") % lt["gap"]), lt["box"][2], (lt["box"][1] + lt["box"][3]) / 2, LIGHTC, bx_=lt["box"])
     if SHF:
         s_ = "S1 SHAFT Η/Μ – άνοιγμα 90 × 15 cm"; w_ = FONT_B.text_length(s_, fontsize=SZ["hole"][0])
         early_label(s_, (SHF["box"][0] + SHF["box"][2]) / 2 - (5 + w_ / 2) / K, SHF["ych"] - 13 / K, SHAFTC)
