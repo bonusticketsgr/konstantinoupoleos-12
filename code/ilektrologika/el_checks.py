@@ -131,16 +131,18 @@ def run():
     zl = [z for z in A.ZONES if z["id"] in ("Ζ2", "Ζ3")]
     z1 = [z for z in A.ZONES if z["id"] == "Ζ1"][0]
     sb1 = A.SLABS[z1["slab"]]
-    lvs = {z["level"] for z in [z9, z4] + zl}
-    gap0 = soff - (z4["level"] + 0.0125)
+    lvs = {z["level"] for z in zl}                       # R29: χαμηλό κομμάτι = λωρίδα + κουζίνα (+2,43)· το χωλ / άνοιγμα +2,48 περασιά με τη Δ3.1
+    z11 = [z for z in A.ZONES if z["id"] == "Ζ11"][0]
+    gap0 = soff - (A.LV_LR + 0.0125)                     # καθαρό κάτω από τη δοκό στην πλευρά της λωρίδας (+2,43)
+    gap11 = soff - (z11["level"] + 0.0125)               # καθαρό μέσα στο ντύσιμο της Δ3.1 στο Υπν.2 (+2,40)
     hdr = getattr(A, "HDR", None)
     hdr_ok = hdr is None or any(abs(r_[3] - hdr[2]) < 0.002 and abs(r_[0] - hdr[0]) < 0.002 and abs(r_[2] - hdr[1]) < 0.002 for r_ in z9["rects"])
     zh_ok = (M.ZH - 0.016 >= z1["level"] + 0.0125 + 0.027 - 1e-9) and (M.ZH + 0.016 <= sb1 + 1e-9)
-    okr = len(lvs) == 1 and abs(z4["level"] - A.LV_LR) < 0.002 and z1["level"] > A.LV_LR + 0.10 and gap0 >= M.UNDER_CLEAR_MIN - 1e-9 and hdr_ok and zh_ok
+    okr = len(lvs) == 1 and abs(z4["level"] - soff) < 0.002 and abs(z9["level"] - soff) < 0.002 and gap11 >= 0.0675 - 1e-9 and M.Z_SK - 0.016 >= z4["level"] + 0.0125 and z1["level"] > A.LV_LR + 0.10 and gap0 >= M.UNDER_CLEAR_MIN - 1e-9 and hdr_ok and zh_ok
     add("Πέρασμα", "ΟΡΟΦΕΣ", "OK" if okr else "ΛΑΘΟΣ",
-        "R28 (ανόψεις %s): λωρίδα · κουζίνα · χωλ · ντύσιμο της Δ3.1 στο Υπν.2 (πρέκι: %s) στο +%s = κάτω παρειά των περιμετρικών δοκών 30/55 → κάτω από τις Δ3.1 / Δ9.1 (+%s) "
-        "καθαρό %s mm: εκεί περνούν τα καλώδια, ΧΩΡΙΣ χιτώνια · καθιστικό +%s (κενό %s cm ως την πλάκα +%s): κορμοί ΚΟΛΛΗΤΑ ΣΤΗΝ ΠΛΑΚΑ, άξονας +%s – %s cm πάνω από τους "
-        "οδηγούς CD 27 της οροφής" % (A.REV, _f(hdr[2]) if hdr else "—", _f(z4["level"]), _f(soff), _f(gap0 * 1000, 1), _f(z1["level"]), _f((sb1 - z1["level"]) * 100, 0),
+        "R29 (ανόψεις %s): ΧΩΛ και άνοιγμα χωλ +2,48 ΠΕΡΑΣΙΑ με τη Δ3.1 – καμία διέλευση εκεί· ντύσιμο της Δ3.1 στο Υπν.2 +2,40 / 10 cm (καθαρό 67,5 mm + πλαϊνό κανάλι 8,75 cm): οι κορμοί ανεβαίνουν μέσα του και μπαίνουν στο κενό του χωλ από την κορυφή του Τ2-02, ΠΑΝΩ από την οροφή (πρέκι: %s) · λωρίδα · κουζίνα +%s = κάτω παρειά των περιμετρικών δοκών 30/55 → κάτω από τις Δ3.1 / Δ9.1 (+%s) "
+        "καθαρό %s mm στην πλευρά της λωρίδας, ΧΩΡΙΣ χιτώνια · καθιστικό +%s (κενό %s cm ως την πλάκα +%s): κορμοί ΚΟΛΛΗΤΑ ΣΤΗΝ ΠΛΑΚΑ, άξονας +%s – %s cm πάνω από τους "
+        "οδηγούς CD 27 της οροφής" % (A.REV, _f(hdr[2]) if hdr else "—", _f(A.LV_LR), _f(soff), _f(gap0 * 1000, 1), _f(z1["level"]), _f((sb1 - z1["level"]) * 100, 0),
                                        _f(sb1), _f(M.ZH, 3), _f((M.ZH - 0.016 - (z1["level"] + 0.0125 + 0.027)) * 100, 1)))
     # R26: τα ψυκτικά της ΚΜ1 ΚΑΤΩ από τη Δ3.1 στο άνοιγμα του χωλ (ΚΔ3) – αερίου Ø34 με μόνωση 9 mm μέσα στο καθαρό των 37,5 mm
     k3 = [u_ for u_ in M.UNDERS if u_["kind"] == "hvac"][0]
@@ -539,7 +541,7 @@ def unders():
         ds = [l[1] / 1000.0 for l in u["lines"] for _ in range(l[2])]
         kinds = set(l[3] for l in u["lines"])
         out.append(dict(u, sec=sec, soff=soff, horiz=horiz, lv=L, clear=soff - L - 0.0125, dmax=max(ds), n=len(ds), width=sum(ds) + 0.005 * (len(ds) - 1),
-                        avail=u.get("chan", u["span"][1] - u["span"][0]), lv_diff=(len(lv) < 3 or max(lv) - min(lv) > 0.002), mixed={"P", "W"} <= kinds))
+                        avail=u.get("chan", u["span"][1] - u["span"][0]), lv_diff=(len(lv) < len(pts) or (max(lv) - min(lv) > 0.002 and not u.get("mixlv"))), mixed={"P", "W"} <= kinds))
     return out
 
 

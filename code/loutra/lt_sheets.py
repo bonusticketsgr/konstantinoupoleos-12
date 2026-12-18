@@ -517,7 +517,7 @@ def legend(c, x, y, R):
         (lambda: ln(RED, 0.9), "καθαρή απόσταση μπροστά στη λεκάνη"),
     ]
     if R.get("pre") or R.get("patches"):
-        rows.append((lambda: sw(PRE_F, PRE, lw=0.7), "τοίχος 10 cm πίσω από τον νιπτήρα (Τ2N-03)"))
+        rows.append((lambda: sw(PRE_F, PRE, lw=0.7), "τοίχος νιπτήρα 10 cm (Τ2N-03)"))
     for f, s in rows:
         f()
         c.setFillColorRGB(*DARK); c.setFont("Inter", 6.4); c.drawString(x + 27, st["y"], s)
