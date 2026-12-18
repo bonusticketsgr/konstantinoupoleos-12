@@ -20,7 +20,9 @@ from stair_s3 import lib, MM, FONT_R, FONT_B, BLACK, GRAY, BLUE, View, level_mar
 REV, DATE = "R02", "24/11/2026"
 SHOW_NOTES = False   # 24/11/2026 (Γιάννης: «βγάλε από όλα τα σχέδια τις σημειώσεις, να υπάρχουν μόνο σχέδια») – στη στήλη μένουν τίτλος, κλίμακα, επεξήγηση χρωμάτων, έργο
 OUT = S.OUT
-NAME = "Σ7β_Σκάλα_Δ_ορόφου_σοφίτας_A3_%s.pdf" % REV
+# 18/12/2026 (Γιάννης: «να τα τυπώσω μεγάλα σε Α2, σε κλίμακα»): STAIR_PAPER=A2 → ίδιο φύλλο σε Α2 στη μεγαλύτερη στρογγυλή κλίμακα, στον φάκελο ΕΡΓΟΤΑΞΙΟΥ_A2
+PAPER = os.environ.get("STAIR_PAPER", "A3"); PGW, PGH = (594, 420) if PAPER == "A2" else (420, 297)
+NAME = "Σ7β_Σκάλα_Δ_ορόφου_σοφίτας_%s_%s.pdf" % (PAPER, REV)
 
 N = 18                                    # ρίχτια (όπως η μελέτη)
 SSL0, FFL0 = 12.95, 12.95 + S.T_FLOOR     # Δ΄: πλάκα +12,95 · τελικό +13,07 (γέμισμα 12)
@@ -177,7 +179,7 @@ def info_a3(sh, x, y0, y1, scale_txt):
     for ln in ("ΣΚΑΛΑ Δ΄ ΟΡΟΦΟΥ", "→ ΣΟΦΙΤΑΣ"): sh.otext(xx, y, ln, size=9.6, bold=True); y += 4.4 * MM
     sh.otext(xx, y + 1, "ιδιωτική της Δ1 · ΚΑΤΟΨΗ", size=7.0); y += 8 * MM
     sh.otext(xx, y, "ΚΛΙΜΑΚΑ", size=5.8, color=GRAY); y += 5.2 * MM; sh.otext(xx, y, scale_txt, size=13, bold=True); y += 3.6 * MM
-    sh.otext(xx, y, "Α3 – εκτύπωση 100 %", size=5.8, color=GRAY); y += 3.2 * MM
+    sh.otext(xx, y, "%s – εκτύπωση 100 %%" % PAPER.replace("A", "Α"), size=5.8, color=GRAY); y += 3.2 * MM
     k = 1000.0 / float(scale_txt.split(":")[1].replace(",", ".")) * MM * 0.4
     yb = y + 2.2 * MM; sh.oline(xx, yb, xx + k, yb, 0.8)
     for i in range(0, 5): sh.oline(xx + k * i / 4, yb, xx + k * i / 4, yb - (5 if i in (0, 4) else 2.8), 0.4)
@@ -211,13 +213,13 @@ def main():
     for d in tmp.page.get_drawings(): bb |= d["rect"]
     for r, _ in tmp.texts_out: bb |= r
     bb = bb + (-2, -2, 2, 2)
-    PW, PH = 420 * MM, 297 * MM; m = 8 * MM; col = 40 * MM; gap = 3 * MM
+    PW, PH = PGW * MM, PGH * MM; m = 8 * MM; col = 40 * MM; gap = 3 * MM
     aw, ah = PW - 2 * m - col - gap, PH - 2 * m
     f = min(aw / bb.width, ah / bb.height)
-    for sc in (10, 12.5, 15, 20):
+    for sc in ((5, 10, 12.5, 15, 20) if PAPER == "A2" else (10, 12.5, 15, 20)):
         if 20.0 / sc <= f + 1e-6: f = 20.0 / sc; break
     scale_txt = "1:" + ("%g" % sc).replace(".", ",")
-    sh = lib.Sheet({"region": (0, 0, 0, 0)}, [], scale=sc, page_w=420, page_h=297, sx0=0, sy0=0)
+    sh = lib.Sheet({"region": (0, 0, 0, 0)}, [], scale=sc, page_w=PGW, page_h=PGH, sx0=0, sy0=0)
     w, h = bb.width * f, bb.height * f; x0 = m + (aw - w) / 2; y0 = m + (ah - h) / 2
     src = pymupdf.open("pdf", tmp.doc.tobytes())
     sh.page.show_pdf_page(pymupdf.Rect(x0, y0, x0 + w, y0 + h), src, 0, clip=bb)
