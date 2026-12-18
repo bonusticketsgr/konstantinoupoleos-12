@@ -110,6 +110,7 @@ CUR_D, CUR_X, KR1, KR2, KR3, KR4 = B.CUR_D, B.CUR_X, B.KR1, B.KR2, B.KR3, B.KR4
 COVE_H, COVE_D, SLOT_X = B.COVE_H, B.COVE_D, B.SLOT_X
 LEG_COVE = B.LEG_COVE
 COVES = copy.deepcopy(B.COVES)                                            # R22 = Β1 R33: σκοτία με κρυφό LED6 + slot στο κούτελο της λωρίδας ΚΜ1
+DET_LAB = dict(getattr(B, "DET_LAB", {}))                                   # R27 = Β1 R38
 NO_CURTAIN = {"W4.03": "κουζίνα – πάνω από τον νεροχύτη (ποδιά 1,00)", "W4.04": "κουζίνα – έρκερ, πάνω από τον πάγκο",
               "W4.05": "κλιμακοστάσιο (εκτός διαμερίσματος)", "W4.07": "λουτρό (στο τοιχείο Κ2)", "W4.09": "λουτρό γονέων (ντους)"}
 

@@ -119,7 +119,7 @@ def sheet_walls(c, models, first_no=8, rev="", date="", total=None, plans="Τ-01
         c.setFont("Inter-Bold", 13); c.setFillColorRGB(*DARK)
         c.drawString(MARG, PAGE_H - 20 - 22, "ΤΕΤΡΑΓΩΝΙΚΑ ΑΝΑ ΤΟΙΧΟ" + (" (συνέχεια)" if pi else ""))
         c.setFont("Inter", 6.6); c.setFillColorRGB(*GREY)
-        c.drawString(MARG + 190, PAGE_H - 20 - 22, "m² = μήκος στον άξονα × ύψος ορόφου (πλάκα με πλάκα), χωρίς αφαίρεση κουφωμάτων · ίδια βάση με το " + qty_no + " · αρίθμηση τοίχων όπως οι κατόψεις")
+        c.drawString(MARG + (265 if pi else 190), PAGE_H - 20 - 22, "m² = μήκος στον άξονα × ύψος ορόφου (πλάκα με πλάκα), χωρίς αφαίρεση κουφωμάτων · ίδια βάση με το " + qty_no + " · αρίθμηση τοίχων όπως οι κατόψεις")
         if pi == len(pages) - 1:
             c.setFont("Inter-Bold", 8); c.setFillColorRGB(*DARK)
             c.drawRightString(PAGE_W - MARG, PAGE_H - 20 - 22, "ΟΛΟ ΤΟ ΚΤΗΡΙΟ: " + f2(grand, 1) + " m² τοιχοποιίες")

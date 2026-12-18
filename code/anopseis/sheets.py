@@ -1198,7 +1198,8 @@ def sheet_an03(c, no="ΑΝ-03"):
         else:
             v.rect(x - 0.07, y - 0.07, x + 0.07, y + 0.07, fill=(1, 1, 1), stroke=RED, lw=0.8)
             v.circle(x, y, 0.025, fill=RED)
-        v.text(x + 0.12, y + 0.14, "%s (%s · %s)" % (did, ("%.2f" % x).replace(".", ","), ("%.2f" % y).replace(".", ",")), size=4.2,
+        _dl = getattr(A, "DET_LAB", {}).get(did, (0.12, 0.14))
+        v.text(x + _dl[0], y + _dl[1], "%s (%s · %s)" % (did, ("%.2f" % x).replace(".", ","), ("%.2f" % y).replace(".", ",")), size=4.2,
                color=RED, font="Inter-SemiBold", anchor="l", bg=True)
     for name, x, y, txt in A.AP:
         v.circle(x, y, 0.07, fill=(1, 1, 1), stroke=(0.20, 0.22, 0.55), lw=0.7); v.circle(x, y, 0.035, stroke=(0.20, 0.22, 0.55), lw=0.5)
