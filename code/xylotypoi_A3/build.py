@@ -86,6 +86,7 @@ ORDER = ["Σ2", "Σ3", "Σ4", "Σ5", "Σ6", "Σ7", "Σ8"]
 
 
 def main():
+    if PAPER == "A2": xsheet.SCALES = [40, 45] + xsheet.SCALES      # 18/12/2026 (Γιάννης: «πιο μεγάλα, να πιάνουν όλο το φύλλο»): Α2 στη μεγαλύτερη κλίμακα που χωρά
     src = sys.argv[1]; which = sys.argv[2:] or ORDER
     os.makedirs(OUT, exist_ok=True)
     prev = os.path.join(src, "..", "out"); os.makedirs(prev, exist_ok=True)

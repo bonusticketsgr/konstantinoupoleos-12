@@ -20,7 +20,7 @@ REV, DATE = "R16", "24/11/2026"
 SHOW_NOTES = False   # 24/11/2026 (Γιάννης: «βγάλε από όλα τα σχέδια τις σημειώσεις, να υπάρχουν μόνο σχέδια») – στη στήλη μένουν τίτλος, κλίμακα, επεξήγηση χρωμάτων, έργο
 OUT = os.path.join(HERE, "..", "..", "ΚΩΝΣΤΑΝΤΙΝΟΥΠΟΛΕΩΣ_12_ΑΡΓΥΡΟΥΠΟΛΗ", "ΞΥΛΟΤΥΠΟΙ")
 # 18/12/2026 (Γιάννης: «να τα τυπώσω μεγάλα σε Α2, σε κλίμακα»): STAIR_PAPER=A2 → ίδιο φύλλο σε Α2 στη μεγαλύτερη στρογγυλή κλίμακα, στον φάκελο ΕΡΓΟΤΑΞΙΟΥ_A2
-PAPER = os.environ.get("STAIR_PAPER", "A3"); PGW, PGH = (594, 420) if PAPER == "A2" else (420, 297)
+PAPER = os.environ.get("STAIR_PAPER", "A3"); PGW, PGH = (594, 420) if PAPER == "A2" else (420, 297); GB = 0.3 if PAPER == "A2" else 0.4
 if PAPER == "A2": OUT = os.path.join(OUT, "ΕΡΓΟΤΑΞΙΟΥ_A2")
 
 # ---------------------------------------------------------------- μοντέλο
@@ -427,10 +427,10 @@ def info_a3(sh, x, y0, y1, scale_txt):
     sh.otext(xx, y + 1, "ΚΑΤΟΨΗ ΞΥΛΟΤΥΠΟΥ", size=7.4); y += 8 * MM
     sh.otext(xx, y, "ΚΛΙΜΑΚΑ", size=5.8, color=GRAY); y += 5.2 * MM; sh.otext(xx, y, scale_txt, size=13, bold=True); y += 3.6 * MM
     sh.otext(xx, y, "%s – εκτύπωση 100 %%" % PAPER.replace("A", "Α"), size=5.8, color=GRAY); y += 3.2 * MM
-    k = 1000.0 / float(scale_txt.split(":")[1].replace(",", ".")) * MM * 0.4             # γραφική κλίμακα 0,40 m
+    k = 1000.0 / float(scale_txt.split(":")[1].replace(",", ".")) * MM * GB        # γραφική κλίμακα 0,40 m (Α2: 0,30 m – χωρά στη στήλη)
     yb = y + 2.2 * MM; sh.oline(xx, yb, xx + k, yb, 0.8)
     for i in range(0, 5): sh.oline(xx + k * i / 4, yb, xx + k * i / 4, yb - (5 if i in (0, 4) else 2.8), 0.4)
-    sh.otext(xx, yb + 7.2, "0", size=5.6); sh.otext(xx + k / 2, yb + 7.2, "20", size=5.6, align="center"); sh.otext(xx + k, yb + 7.2, "40 cm", size=5.6, align="right")
+    sh.otext(xx, yb + 7.2, "0", size=5.6); sh.otext(xx + k / 2, yb + 7.2, "%d" % (GB * 50), size=5.6, align="center"); sh.otext(xx + k, yb + 7.2, "%d cm" % (GB * 100), size=5.6, align="right")
     y = yb + 9 * MM; sh.oline(x, y - 4 * MM, x + 40 * MM, y - 4 * MM, 0.4)
     def blk(head, lines, color=BLACK):
         nonlocal y
@@ -464,10 +464,10 @@ def main():
     for d in tmp.page.get_drawings(): bb |= d["rect"]
     for r, _ in tmp.texts_out: bb |= r
     bb = bb + (-2, -2, 2, 2)
-    PW, PH = PGW * MM, PGH * MM; m = 8 * MM; col = 40 * MM; gap = 3 * MM
+    PW, PH = PGW * MM, PGH * MM; m = (7 if PAPER == "A2" else 8) * MM; col = 40 * MM; gap = 3 * MM
     aw, ah = PW - 2 * m - col - gap, PH - 2 * m
     f = min(aw / bb.width, ah / bb.height)
-    for sc in ((5, 10, 12.5, 15, 20) if PAPER == "A2" else (10, 12.5, 15, 20)):                                                       # η μεγαλύτερη «στρογγυλή» κλίμακα που χωράει
+    for sc in ((5, 7.5, 8, 8.5, 9, 10, 12.5, 15, 20) if PAPER == "A2" else (10, 12.5, 15, 20)):                                                       # η μεγαλύτερη «στρογγυλή» κλίμακα που χωράει
         if 20.0 / sc <= f + 1e-6: f = 20.0 / sc; break
     scale_txt = "1:" + ("%g" % sc).replace(".", ",")
     sh = lib.Sheet({"region": (0, 0, 0, 0)}, [], scale=sc, page_w=PGW, page_h=PGH, sx0=0, sy0=0)
